@@ -2,7 +2,17 @@
 
 Converte documentos para **Markdown (`.md`)**: arraste os arquivos no navegador ou use pela linha de comando.
 
+### 👉 [Usar online](https://cesar-augustoc.github.io/md-converter/)
+
+Não precisa instalar nada. A conversão acontece no seu navegador, e os arquivos não são enviados para nenhum servidor.
+
 ![Interface web do md-converter](docs/screenshot.png)
+
+| | Online | Versão para computador (Python) |
+|---|---|---|
+| PDF, DOCX, HTML, TXT | ✅ | ✅ |
+| DOC, ODT, RTF | ❌ (salve como .docx) | ✅ (com LibreOffice) |
+| Instalação | nenhuma | `pip install .` |
 
 | Formato | Como é convertido |
 |---|---|
@@ -12,7 +22,9 @@ Converte documentos para **Markdown (`.md`)**: arraste os arquivos no navegador 
 | `.html`, `.htm` | [markdownify](https://github.com/matthewwithanm/python-markdownify) |
 | `.txt`, `.md` | lidos como texto (detecta UTF-8 / Windows-1252 / Latin-1) |
 
-## Instalação
+## Versão para computador
+
+### Instalação
 
 Requer Python 3.10+.
 
@@ -24,9 +36,9 @@ pip install .
 
 Para `.doc`, `.odt` e `.rtf` também é preciso o [LibreOffice](https://www.libreoffice.org/) instalado (comando `soffice` no PATH).
 
-## Uso
+### Uso
 
-### Interface web (mais fácil)
+#### Interface web local
 
 ```bash
 mdconv-web
@@ -36,7 +48,7 @@ O navegador abre em `http://127.0.0.1:8000`. Arraste um ou vários arquivos, con
 
 Opções: `--port 9000` muda a porta e `--no-browser` não abre o navegador sozinho.
 
-### Linha de comando
+#### Linha de comando
 
 ```bash
 # gera relatorio.md ao lado do arquivo original
@@ -98,6 +110,9 @@ Os testes criam PDFs e DOCX de exemplo na hora, então não há arquivos binári
 ## Estrutura
 
 ```
+site/                   # versão online (HTML + JavaScript, publicada no GitHub Pages)
+├── js/                 # conversores em JS: mesmas regras da versão Python
+└── vendor/             # pdf.js, mammoth, turndown, marked (veja vendor/README.md)
 src/mdconverter/
 ├── cli.py              # comando `mdconv`
 ├── web/                # comando `mdconv-web` (Flask + página em static/index.html)
