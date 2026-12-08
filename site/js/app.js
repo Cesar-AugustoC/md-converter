@@ -10,9 +10,10 @@ const items = []; // { name, markdown, card, ok }
 picker.accept = [...EXTENSIONS, ...NEEDS_DESKTOP].join(",");
 
 const PREVIEW_CSS = `<style>
-  body{font:15px/1.6 system-ui,sans-serif;color:#1d2330;margin:16px 20px;max-width:760px}
-  table{border-collapse:collapse}td,th{border:1px solid #ccd;padding:4px 8px}
-  code,pre{background:#f3f4f7;border-radius:4px}pre{padding:10px;overflow:auto}
+  body{font:15px/1.6 system-ui,sans-serif;color:#302a2a;background:#fffaf0;margin:16px 20px;max-width:760px}
+  a{color:#7f011f}h1,h2,h3,h4{color:#7f011f}
+  table{border-collapse:collapse}td,th{border:1px solid #e2d5b3;padding:4px 8px}th{background:#f5ebd0}
+  code,pre{background:#f5ebd0;border-radius:4px}pre{padding:10px;overflow:auto}
   h1,h2,h3{line-height:1.25}</style>`;
 
 function addFiles(fileList) {
