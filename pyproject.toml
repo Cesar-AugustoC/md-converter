@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "md-converter"
+version = "0.1.0"
+description = "Converte documentos (PDF, DOCX, DOC, ODT, RTF, HTML, TXT) para Markdown."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+    "pdfplumber>=0.11",
+    "mammoth>=1.8",
+    "markdownify>=0.13",
+    "beautifulsoup4>=4.12",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "python-docx>=1.1", "reportlab>=4"]
+
+[project.scripts]
+mdconv = "mdconverter.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
