@@ -13,7 +13,7 @@ def sample_docx(tmp_path):
     from docx import Document
 
     doc = Document()
-    doc.add_heading("Relatório Mensal", level=1)
+    doc.add_heading("Relatório Mensal", level=0)  # estilo "Título"
     doc.add_heading("Resumo", level=2)
     p = doc.add_paragraph("As vendas ")
     p.add_run("cresceram").bold = True

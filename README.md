@@ -1,6 +1,8 @@
 # md-converter
 
-Ferramenta de linha de comando, em Python, que converte documentos para **Markdown (`.md`)**.
+Converte documentos para **Markdown (`.md`)**: arraste os arquivos no navegador ou use pela linha de comando.
+
+![Interface web do md-converter](docs/screenshot.png)
 
 | Formato | Como é convertido |
 |---|---|
@@ -23,6 +25,18 @@ pip install .
 Para `.doc`, `.odt` e `.rtf` também é preciso o [LibreOffice](https://www.libreoffice.org/) instalado (comando `soffice` no PATH).
 
 ## Uso
+
+### Interface web (mais fácil)
+
+```bash
+mdconv-web
+```
+
+O navegador abre em `http://127.0.0.1:8000`. Arraste um ou vários arquivos, confira a visualização, edite o Markdown se quiser e clique em **Baixar .md** (ou **Baixar todos (.zip)**). Tudo roda no seu computador: nada é enviado para a internet.
+
+Opções: `--port 9000` muda a porta e `--no-browser` não abre o navegador sozinho.
+
+### Linha de comando
 
 ```bash
 # gera relatorio.md ao lado do arquivo original
@@ -86,6 +100,7 @@ Os testes criam PDFs e DOCX de exemplo na hora, então não há arquivos binári
 ```
 src/mdconverter/
 ├── cli.py              # comando `mdconv`
+├── web/                # comando `mdconv-web` (Flask + página em static/index.html)
 ├── core.py             # escolhe o conversor pela extensão e limpa o resultado
 └── converters/
     ├── pdf.py

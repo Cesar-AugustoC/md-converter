@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>md-converter</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #677085;
+    --border: #dde1e8; --accent: #2f6fed; --accent-soft: #e8f0fe;
+    --ok: #1a8f4c; --err: #c8372d; --code-bg: #f3f4f7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161b; --panel: #1c1f26; --text: #e6e8ee; --muted: #9aa2b4;
+      --border: #2e333d; --accent: #6b9bff; --accent-soft: #23304a;
+      --ok: #4cc283; --err: #ff7a70; --code-bg: #16181e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { margin: 0; font-size: 26px; }
+  h1 span { color: var(--accent); }
+  .subtitle { margin: 4px 0 24px; color: var(--muted); }
+
+  #drop {
+    display: block; border: 2px dashed var(--border); border-radius: 14px;
+    background: var(--panel); padding: 40px 20px; text-align: center; cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  #drop:hover, #drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  #drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #drop strong { display: block; font-size: 17px; margin-bottom: 4px; }
+  #drop small { color: var(--muted); }
+  #drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+  .toolbar { display: flex; justify-content: space-between; align-items: center; margin: 24px 0 12px; gap: 12px; }
+  .toolbar h2 { font-size: 16px; margin: 0; }
+
+  button {
+    font: inherit; font-size: 14px; border-radius: 8px; padding: 6px 12px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { filter: brightness(1.08); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 14px; overflow: hidden; }
+  .card-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; flex-wrap: wrap; }
+  .card-head .name { font-weight: 600; flex: 1; min-width: 160px; word-break: break-all; }
+  .status { font-size: 13px; color: var(--muted); }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--err); }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  .tabs { display: flex; gap: 2px; padding: 0 14px; border-bottom: 1px solid var(--border); }
+  .tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 10px; color: var(--muted); }
+  .tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+  .view { display: none; }
+  .view.active { display: block; }
+  textarea {
+    width: 100%; height: 360px; border: none; resize: vertical; padding: 14px; margin: 0; display: block;
+    background: var(--code-bg); color: var(--text); font: 13px/1.55 ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  textarea:focus { outline: none; }
+  iframe { width: 100%; height: 360px; border: none; display: block; background: #fff; }
+  .error-msg { padding: 0 14px 14px; color: var(--err); margin: 0; }
+  .spinner {
+    width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; vertical-align: -2px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  footer { margin-top: 32px; color: var(--muted); font-size: 13px; text-align: center; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1><span>md</span>-converter</h1>
+  <p class="subtitle">Transforme PDF, Word, HTML e texto em Markdown. Tudo roda no seu computador.</p>
+
+  <label id="drop">
+    <strong>Arraste os arquivos aqui</strong>
+    <small>ou clique para escolher · <span id="formats">PDF, DOCX, DOC, ODT, RTF, HTML, TXT</span></small>
+    <input id="picker" type="file" multiple>
+  </label>
+
+  <div class="toolbar" id="toolbar" hidden>
+    <h2 id="count"></h2>
+    <div class="actions">
+      <button id="clear">Limpar</button>
+      <button id="zip" class="primary">Baixar todos (.zip)</button>
+    </div>
+  </div>
+  <section id="results" aria-live="polite"></section>
+
+  <footer>Os arquivos convertidos não são salvos nem enviados para fora do seu computador.</footer>
+</main>
+
+<template id="card-tpl">
+  <article class="card">
+    <div class="card-head">
+      <span class="name"></span>
+      <span class="status"><span class="spinner"></span> convertendo…</span>
+      <div class="actions" hidden>
+        <button data-act="copy">Copiar</button>
+        <button data-act="download" class="primary">Baixar .md</button>
+        <button data-act="remove" aria-label="Remover">✕</button>
+      </div>
+    </div>
+    <div class="body" hidden>
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="true" data-tab="preview">Visualizar</button>
+        <button role="tab" aria-selected="false" data-tab="source">Markdown</button>
+      </div>
+      <div class="view active" data-view="preview"><iframe sandbox title="Visualização"></iframe></div>
+      <div class="view" data-view="source"><textarea spellcheck="false" aria-label="Markdown (editável)"></textarea></div>
+    </div>
+    <p class="error-msg" hidden></p>
+  </article>
+</template>
+
+<script>
+const $ = (sel, el = document) => el.querySelector(sel);
+const drop = $("#drop"), picker = $("#picker"), results = $("#results");
+const items = []; // { name, markdown, card }
+let extensions = [".pdf", ".docx", ".doc", ".odt", ".rtf", ".html", ".htm", ".txt"];
+
+fetch("/api/formats").then(r => r.json()).then(data => {
+  extensions = data.extensions;
+  $("#formats").textContent = extensions.map(e => e.slice(1).toUpperCase()).join(", ") +
+    ` · até ${data.max_upload_mb} MB`;
+  picker.accept = extensions.join(",");
+}).catch(() => {});
+
+const PREVIEW_CSS = `<style>
+  body{font:15px/1.6 system-ui,sans-serif;color:#1d2330;margin:16px 20px;max-width:760px}
+  table{border-collapse:collapse}td,th{border:1px solid #ccd;padding:4px 8px}
+  code,pre{background:#f3f4f7;border-radius:4px}pre{padding:10px;overflow:auto}
+  h1,h2,h3{line-height:1.25}</style>`;
+
+function addFiles(fileList) {
+  for (const file of fileList) convert(file);
+  picker.value = "";
+}
+
+async function convert(file) {
+  const card = $("#card-tpl").content.firstElementChild.cloneNode(true);
+  $(".name", card).textContent = file.name;
+  results.prepend(card);
+  const item = { name: file.name.replace(/\.[^.]+$/, "") + ".md", markdown: "", card, ok: false };
+  items.push(item);
+  refreshToolbar();
+
+  const status = $(".status", card);
+  const fail = (msg) => {
+    status.className = "status err"; status.textContent = "erro";
+    const p = $(".error-msg", card); p.textContent = msg; p.hidden = false;
+    $(".actions", card).hidden = false;
+    card.querySelectorAll('[data-act="copy"],[data-act="download"]').forEach(b => b.hidden = true);
+  };
+
+  const ext = "." + file.name.split(".").pop().toLowerCase();
+  if (!extensions.includes(ext)) return fail(`Formato não suportado. Use: ${extensions.join(", ")}`);
+
+  const form = new FormData(); form.append("file", file);
+  try {
+    const res = await fetch("/api/convert", { method: "POST", body: form });
+    const data = await res.json().catch(() => ({ error: `Erro ${res.status}` }));
+    if (!res.ok) return fail(data.error || "Falha na conversão.");
+    Object.assign(item, { name: data.name, markdown: data.markdown, ok: true });
+    status.className = "status ok"; status.textContent = "✓ convertido";
+    $(".actions", card).hidden = false; $(".body", card).hidden = false;
+    $("textarea", card).value = data.markdown;
+    $("iframe", card).srcdoc = PREVIEW_CSS + data.html;
+    refreshToolbar();
+  } catch (e) {
+    fail("Não foi possível falar com o servidor. Ele ainda está rodando?");
+  }
+}
+
+function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function refreshToolbar() {
+  const done = items.filter(i => i.ok).length;
+  $("#toolbar").hidden = items.length === 0;
+  $("#count").textContent = `${items.length} arquivo(s) · ${done} convertido(s)`;
+  $("#zip").disabled = done < 2;
+}
+
+results.addEventListener("click", (ev) => {
+  const btn = ev.target.closest("button"); if (!btn) return;
+  const card = btn.closest(".card"); const item = items.find(i => i.card === card);
+  if (btn.dataset.tab) {
+    card.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-selected", b === btn));
+    card.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.dataset.view === btn.dataset.tab));
+  } else if (btn.dataset.act === "copy") {
+    navigator.clipboard.writeText(item.markdown).then(() => {
+      btn.textContent = "Copiado!"; setTimeout(() => btn.textContent = "Copiar", 1500);
+    });
+  } else if (btn.dataset.act === "download") {
+    download(item.name, item.markdown);
+  } else if (btn.dataset.act === "remove") {
+    items.splice(items.indexOf(item), 1); card.remove(); refreshToolbar();
+  }
+});
+
+// edições feitas na aba "Markdown" valem para copiar/baixar
+results.addEventListener("input", (ev) => {
+  if (ev.target.tagName !== "TEXTAREA") return;
+  items.find(i => i.card === ev.target.closest(".card")).markdown = ev.target.value;
+});
+
+$("#clear").onclick = () => { items.splice(0).forEach(i => i.card.remove()); refreshToolbar(); };
+$("#zip").onclick = async () => {
+  const files = items.filter(i => i.ok).map(({ name, markdown }) => ({ name, markdown }));
+  const res = await fetch("/api/zip", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ files }),
+  });
+  const url = URL.createObjectURL(await res.blob());
+  Object.assign(document.createElement("a"), { href: url, download: "markdown.zip" }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+picker.addEventListener("change", () => addFiles(picker.files));
+["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => addFiles(e.dataTransfer.files));
+// soltar fora da área não deve abrir o arquivo no navegador
+window.addEventListener("dragover", e => e.preventDefault());
+window.addEventListener("drop", e => e.preventDefault());
+</script>
+</body>
+</html>
