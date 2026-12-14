@@ -32,7 +32,16 @@ function fontStyle(name = "", family = "") {
   };
 }
 
-async function readPage(page, OPS) {
+/** Nome da família para planilhas/Word: "BUHODG+Calibri-Bold" -> "Calibri", "TimesNewRomanPSMT" -> "Times New Roman". */
+export function cleanFamily(name = "") {
+  let n = name.replace(/^[A-Z]{6}\+/, "").split(/[-,]/)[0].replace(/(PS)?MT$|PS$/, "");
+  const known = { TimesNewRoman: "Times New Roman", CourierNew: "Courier New", ArialNarrow: "Arial Narrow", SegoeUI: "Segoe UI",
+    TrebuchetMS: "Trebuchet MS", ComicSansMS: "Comic Sans MS", CenturyGothic: "Century Gothic", BookAntiqua: "Book Antiqua" };
+  n = known[n] || n.replace(/([a-z])([A-Z])/g, "$1 $2");
+  return /^(g_d|T\d|F\d|sans-serif|serif|monospace)/i.test(n) || !n ? "" : n;
+}
+
+export async function readPage(page, OPS) {
   const viewport = page.getViewport({ scale: 1 });
   const H = viewport.height;
   const [content, ops, annotations] = await Promise.all([
@@ -53,7 +62,7 @@ async function readPage(page, OPS) {
     if (!fontCache.has(fontName)) {
       let real = "";
       try { real = page.commonObjs.get(fontName)?.name || ""; } catch { /* fonte ainda não carregada */ }
-      fontCache.set(fontName, fontStyle(real, content.styles[fontName]?.fontFamily));
+      fontCache.set(fontName, { ...fontStyle(real, content.styles[fontName]?.fontFamily), family: cleanFamily(real) });
     }
     return fontCache.get(fontName);
   };
@@ -80,7 +89,7 @@ async function readPage(page, OPS) {
   const imageOps = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject,
     OPS.paintImageXObjectRepeat, OPS.paintInlineImageXObjectGroup, OPS.paintImageMaskXObjectGroup].filter((v) => v != null));
   const hasImages = ops.fnArray.some((fn) => imageOps.has(fn));
-  return { width: viewport.width, height: H, items, hasImages };
+  return { width: viewport.width, height: H, items, hasImages, ops, viewport };
 }
 
 /* ----------------------------------------------------------------------------------------- */
@@ -110,13 +119,13 @@ function makeSegment(items) {
   for (const r of runs) r.text = r.text.replace(/\s+/g, " ");
   const text = runs.map((r) => r.text).join("").trim();
   return {
-    runs, text,
+    runs, text, items,
     x0: items[0].x, x1: Math.max(...items.map((i) => i.x + i.width)),
     size: Math.max(...items.map((i) => i.size)),
   };
 }
 
-function buildLines(page) {
+export function buildLines(page) {
   const items = page.items.filter((i) => i.str.trim() || i.str === " ")
     .sort((a, b) => a.baseline - b.baseline || a.x - b.x);
   const rows = [];
@@ -143,7 +152,7 @@ function buildLines(page) {
     for (let k = 0; k < segments.length - 1; k++) {
       if (BULLET_RE.test(segments[k].text) && segments[k].text.length <= 2 || /^\(?\w{1,3}[.)]$/.test(segments[k].text)) {
         const a = segments[k], b = segments[k + 1];
-        segments.splice(k, 2, { ...b, runs: [...a.runs, { ...a.runs[0], text: " " }, ...b.runs], text: `${a.text} ${b.text}`, x0: a.x0 });
+        segments.splice(k, 2, { ...b, runs: [...a.runs, { ...a.runs[0], text: " " }, ...b.runs], items: [...a.items, ...b.items], text: `${a.text} ${b.text}`, x0: a.x0 });
       }
     }
     if (!segments.length) continue;

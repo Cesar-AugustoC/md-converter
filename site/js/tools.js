@@ -244,16 +244,29 @@ export const TOOLS = [
   },
   {
     id: "pdf-para-excel", cat: "de-pdf", icon: "sheet", title: "PDF para Excel",
-    desc: "Tire as tabelas do PDF para uma planilha.",
+    desc: "Leve o PDF para uma planilha: tabelas viram células, e textos e imagens ficam no lugar.",
     accept: PDF, multiple: true, workspace: "files", action: "Converter para Excel",
+    options: [
+      { id: "mode", label: "O que levar", type: "radio", default: "layout", choices: [
+        ["layout", "A página inteira: textos, tabelas e imagens nas mesmas posições"],
+        ["tabelas", "Só as tabelas, uma aba para cada"]] },
+    ],
     async run(ctx) {
-      const { markdownTables } = await import("./writers/document.js");
       const results = [];
       for (const f of ctx.files) {
         ctx.progress(`lendo ${f.file.name}…`);
-        const item = await readFile(f.file, ctx.progress);
-        if (!(await markdownTables(item.markdown)).length) throw new Error(`Não encontrei tabelas em "${f.file.name}".`);
-        results.push(await produce(item, "xlsx", ctx.progress));
+        if (ctx.opts.mode === "layout") {
+          const { pdfToLayout } = await import("./readers/pdflayout.js");
+          const { layoutToXlsx } = await import("./writers/layoutsheet.js");
+          const pages = await pdfToLayout(f.buffer, { onProgress: ctx.progress });
+          ctx.progress("montando a planilha…");
+          results.push({ blob: await layoutToXlsx(pages, { title: baseName(f.file.name) }), filename: `${baseName(f.file.name)}.xlsx` });
+        } else {
+          const { markdownTables } = await import("./writers/document.js");
+          const item = await readFile(f.file, ctx.progress);
+          if (!(await markdownTables(item.markdown)).length) throw new Error(`Não encontrei tabelas em "${f.file.name}". Tente a opção "A página inteira".`);
+          results.push(await produce(item, "xlsx", ctx.progress));
+        }
       }
       return bundle(results, "planilhas.zip");
     },

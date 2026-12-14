@@ -1,0 +1,320 @@
+// PDF -> layout: entende cada página como blocos posicionados (parágrafos, títulos, células de
+// tabela, imagens), com fonte, tamanho, negrito, cor do texto e cor de fundo.
+//
+// É a base das conversões "fiéis" (PDF -> Excel, e depois PDF -> Word): em vez de achatar tudo
+// em Markdown, guarda onde cada coisa está para remontar a página numa grade de células.
+
+import { getPdfjs } from "../loader.js";
+import { buildLines, readPage } from "./pdf.js";
+
+const BULLET_RE = /^[•◦▪▫●○■□►▸‣⁃–—·*\-]\s/;
+const NUMERIC_RE = /^[-+(]?(R\$|US\$|\$|€)?\s?\d[\d.,\s]*%?\)?$/;
+
+/* Cores (amostradas da própria página renderizada) ---------------------------------------------- */
+
+const hex = ([r, g, b]) => [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("").toUpperCase();
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const lum = ([r, g, b]) => (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+
+/** Cor mais comum (fundo) e cor de "tinta" (a mais comum entre as bem diferentes do fundo) numa área. */
+function sampleColors(ctx, scale, box) {
+  const x = Math.max(0, Math.floor(box.x0 * scale)), y = Math.max(0, Math.floor(box.top * scale));
+  const w = Math.max(1, Math.min(ctx.canvas.width - x, Math.ceil((box.x1 - box.x0) * scale)));
+  const h = Math.max(1, Math.min(ctx.canvas.height - y, Math.ceil((box.bottom - box.top) * scale)));
+  if (w <= 0 || h <= 0) return { bg: [255, 255, 255], ink: [0, 0, 0] };
+  const { data } = ctx.getImageData(x, y, w, h);
+  const step = Math.max(1, Math.floor((w * h) / 6000)) * 4;
+  const buckets = new Map();
+  for (let i = 0; i < data.length; i += step) {
+    const key = ((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3);
+    const b = buckets.get(key) || { n: 0, c: [data[i], data[i + 1], data[i + 2]] };
+    b.n++; buckets.set(key, b);
+  }
+  const sorted = [...buckets.values()].sort((a, b) => b.n - a.n);
+  const bg = sorted[0]?.c || [255, 255, 255];
+  const ink = sorted.find((b) => dist(b.c, bg) > 90)?.c || (lum(bg) > 0.5 ? [0, 0, 0] : [255, 255, 255]);
+  return { bg, ink };
+}
+
+/* Imagens: posição de cada imagem desenhada (segue as transformações da página) ----------------- */
+
+function multiply(m, n) {
+  return [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3],
+    m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+}
+
+function imageBoxes(ops, OPS, viewport) {
+  const paint = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageXObjectRepeat,
+    OPS.paintInlineImageXObjectGroup].filter((v) => v != null));
+  const stack = [];
+  let ctm = [1, 0, 0, 1, 0, 0];
+  const boxes = [];
+  for (let i = 0; i < ops.fnArray.length; i++) {
+    const fn = ops.fnArray[i], args = ops.argsArray[i];
+    if (fn === OPS.save) stack.push(ctm);
+    else if (fn === OPS.restore) ctm = stack.pop() || ctm;
+    else if (fn === OPS.transform) ctm = multiply(ctm, args);
+    else if (fn === OPS.paintFormXObjectBegin) { stack.push(ctm); if (args?.[0]) ctm = multiply(ctm, args[0]); }
+    else if (fn === OPS.paintFormXObjectEnd) ctm = stack.pop() || ctm;
+    else if (paint.has(fn)) {
+      const m = multiply(viewport.transform, ctm);
+      const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([u, v]) => [m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]]);
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+      boxes.push({ x0: Math.min(...xs), x1: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) });
+    }
+  }
+  return boxes;
+}
+
+/* Blocos de texto -------------------------------------------------------------------------------- */
+
+function segmentBox(seg, line) {
+  return { x0: seg.x0, x1: seg.x1, top: line.top + seg.size * 0.1, bottom: line.bottom, size: seg.size };
+}
+
+/** Uma linha de texto em "runs" com fonte, tamanho, negrito e itálico. */
+function lineRuns(seg) {
+  const runs = [];
+  let end = null;
+  for (const it of seg.items) {
+    if (!it.str) continue;
+    const gap = end === null ? 0 : it.x - end;
+    const prev = runs[runs.length - 1];
+    if (prev && gap > it.size * 0.18 && !/\s$/.test(prev.text) && !/^\s/.test(it.str)) prev.text += " ";
+    const style = { family: it.family || "", size: Math.round(it.size * 2) / 2, bold: it.bold, italic: it.italic };
+    if (prev && prev.family === style.family && prev.size === style.size && prev.bold === style.bold && prev.italic === style.italic) prev.text += it.str;
+    else runs.push({ text: it.str, ...style });
+    end = it.x + it.width;
+  }
+  for (const r of runs) r.text = r.text.replace(/\s+/g, " ");
+  if (runs.length) { runs[0].text = runs[0].text.trimStart(); runs[runs.length - 1].text = runs[runs.length - 1].text.trimEnd(); }
+  return runs.filter((r) => r.text);
+}
+
+/** Linhas da tabela têm um traço ou mudança de fundo entre elas? (tabela "desenhada") */
+function ruledBetween(ctx, scale, a, b, x0, x1) {
+  const y0 = Math.floor(a.bottom * scale), y1 = Math.ceil(b.top * scale);
+  if (y1 <= y0) return false;
+  const w = Math.max(1, Math.ceil((x1 - x0) * scale));
+  const { data } = ctx.getImageData(Math.max(0, Math.floor(x0 * scale)), y0, w, y1 - y0);
+  const bgA = sampleColors(ctx, scale, { x0, x1, top: a.top, bottom: a.bottom }).bg;
+  for (let r = 0; r < y1 - y0; r++) {
+    let diff = 0;
+    for (let c = 0; c < w; c += 2) {
+      const i = (r * w + c) * 4;
+      if (dist([data[i], data[i + 1], data[i + 2]], bgA) > 40) diff++;
+    }
+    if (diff > (w / 2) * 0.8) return true;
+  }
+  return false;
+}
+
+/**
+ * Regiões de tabela: sequências de linhas com 2+ colunas alinhadas.
+ * Só viram tabela "de verdade" (uma célula por linha) se tiverem números ou traços entre as linhas;
+ * senão são caixas de texto lado a lado, e cada coluna vira um parágrafo.
+ */
+function tableRegions(lines, ctx, scale) {
+  const regions = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].segments.length < 2) continue;
+    let j = i + 1;
+    while (j < lines.length && lines[j].segments.length >= 2 && lines[j].top - lines[j - 1].bottom < lines[j].size * 2) j++;
+    if (j - i >= 2) {
+      const rows = lines.slice(i, j);
+      const cells = rows.flatMap((l) => l.segments);
+      const numeric = cells.filter((s) => NUMERIC_RE.test(s.text.trim())).length / cells.length;
+      const x0 = Math.min(...rows.map((l) => l.x0)), x1 = Math.max(...rows.map((l) => l.x1));
+      let ruled = 0;
+      for (let k = 1; k < rows.length; k++) if (ruledBetween(ctx, scale, rows[k - 1], rows[k], x0, x1)) ruled++;
+      const real = numeric >= 0.25 || ruled >= (rows.length - 1) * 0.5;
+      regions.push({ from: i, to: j, real });
+    }
+    i = j - 1;
+  }
+  return regions;
+}
+
+function buildBlocks(lines, ctx, scale) {
+  const regions = tableRegions(lines, ctx, scale);
+  const inTable = new Map();
+  for (const r of regions) if (r.real) for (let k = r.from; k < r.to; k++) inTable.set(k, r);
+
+  const blocks = [];
+  const open = []; // blocos que ainda podem receber a próxima linha
+  // largura das colunas de cada tabela: cada célula vai até o começo da coluna seguinte
+  const tableRight = new Map();
+  for (const r of regions) if (r.real) {
+    const right = Math.max(...lines.slice(r.from, r.to).map((l) => l.x1));
+    for (let k = r.from; k < r.to; k++) tableRight.set(k, right);
+  }
+
+  lines.forEach((line, li) => {
+    const table = inTable.get(li);
+    line.segments.forEach((seg, si) => {
+      const box = segmentBox(seg, line);
+      if (table) box.x1 = si + 1 < line.segments.length ? Math.max(box.x1, line.segments[si + 1].x0 - 4) : Math.max(box.x1, tableRight.get(li));
+      const runs = lineRuns(seg);
+      if (!runs.length) return;
+      let target = null;
+      if (!table) {
+        target = open.find((b) => !b.table &&
+          box.top - b.bottom < Math.max(b.lastSize, box.size) * 0.9 && box.top - b.bottom > -box.size * 0.6 &&
+          box.x0 < b.x1 + 2 && box.x1 > b.x0 - 2 &&
+          Math.abs(box.x0 - b.lastX0) < Math.max(40, box.size * 3) &&
+          Math.max(box.size, b.lastSize) / Math.min(box.size, b.lastSize) < 1.25 &&
+          b.lastLine !== li);
+      }
+      if (target) {
+        target.lines.push(runs);
+        Object.assign(target, { x0: Math.min(target.x0, box.x0), x1: Math.max(target.x1, box.x1), bottom: box.bottom, lastSize: box.size, lastX0: box.x0, lastLine: li });
+        target.lineBoxes.push(box);
+      } else {
+        const b = { ...box, lines: [runs], lineBoxes: [box], lastSize: box.size, lastX0: box.x0, lastLine: li, table: !!table };
+        blocks.push(b); open.push(b);
+      }
+    });
+    // blocos muito acima não recebem mais linhas
+    for (let k = open.length - 1; k >= 0; k--) if (line.top - open[k].bottom > line.size * 3) open.splice(k, 1);
+  });
+
+  for (const b of blocks) {
+    // alinhamento: linhas centradas entre si = centro
+    if (b.lineBoxes.length > 1) {
+      const centers = b.lineBoxes.map((l) => (l.x0 + l.x1) / 2), lefts = b.lineBoxes.map((l) => l.x0), rights = b.lineBoxes.map((l) => l.x1);
+      const spread = (a) => Math.max(...a) - Math.min(...a);
+      b.align = spread(lefts) < 3 ? "left" : spread(centers) < 4 ? "center" : spread(rights) < 3 ? "right" : "left";
+    } else b.align = "left";
+    const colors = sampleColors(ctx, scale, b);
+    b.color = hex(colors.ink);
+    b.fill = lum(colors.bg) > 0.94 ? null : hex(colors.bg);
+    b.text = b.lines.map((l) => l.map((r) => r.text).join("")).join("\n");
+  }
+  return blocks;
+}
+
+/* Página inteira --------------------------------------------------------------------------------- */
+
+const overlap = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+const area = (a) => (a.x1 - a.x0) * (a.bottom - a.top);
+
+async function renderCanvas(page, scale, { withText = true } = {}) {
+  const viewport = page.getViewport({ scale });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (!withText) { ctx.fillText = () => {}; ctx.strokeText = () => {}; } // só os desenhos e imagens
+  await page.render({ canvasContext: ctx, viewport }).promise;
+  return { canvas, ctx };
+}
+
+/**
+ * Figuras: regiões desenhadas (imagens, formas, gráficos, diagramas) encontradas na página
+ * renderizada sem o texto. Cada região vira uma imagem, a menos que seja o fundo de um texto
+ * (caixa colorida atrás de um título, por exemplo): aí ela vira a cor de fundo da célula.
+ */
+function findFigures(ctx, scale, width, height, blocks) {
+  const CELL = 3; // pt
+  const gw = Math.ceil(width / CELL), gh = Math.ceil(height / CELL);
+  const { data } = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+  const W = ctx.canvas.width;
+  const px = (x, y) => { const i = (y * W + x) * 4; return [data[i], data[i + 1], data[i + 2]]; };
+  // cor do fundo da página: a mais comum numa amostra
+  const counts = new Map();
+  for (let i = 0; i < data.length; i += 4 * 97) { const k = `${data[i] >> 4},${data[i + 1] >> 4},${data[i + 2] >> 4}`; counts.set(k, (counts.get(k) || 0) + 1); }
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  const bg = top.split(",").map((v) => +v * 16 + 8);
+  const ink = new Uint8Array(gw * gh);
+  const step = Math.max(1, Math.round(CELL * scale / 3));
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    const x0 = Math.floor(gx * CELL * scale), y0 = Math.floor(gy * CELL * scale);
+    let hit = false;
+    for (let y = y0; y < Math.min(ctx.canvas.height, y0 + CELL * scale) && !hit; y += step)
+      for (let x = x0; x < Math.min(W, x0 + CELL * scale) && !hit; x += step) if (dist(px(x, y), bg) > 30) hit = true;
+    ink[gy * gw + gx] = hit ? 1 : 0;
+  }
+  // regiões ligadas (com uma folga de 1 célula, para juntar partes próximas de um mesmo desenho)
+  const seen = new Uint8Array(gw * gh);
+  const regions = [];
+  for (let i = 0; i < ink.length; i++) {
+    if (!ink[i] || seen[i]) continue;
+    const queue = [i]; seen[i] = 1;
+    let x0 = gw, x1 = 0, y0 = gh, y1 = 0, n = 0;
+    while (queue.length) {
+      const k = queue.pop(); n++;
+      const x = k % gw, y = (k - x) / gw;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+        const nk = ny * gw + nx;
+        if (ink[nk] && !seen[nk]) { seen[nk] = 1; queue.push(nk); }
+      }
+    }
+    regions.push({ x0: x0 * CELL, x1: Math.min(width, (x1 + 1) * CELL), top: y0 * CELL, bottom: Math.min(height, (y1 + 1) * CELL), n });
+  }
+
+  const pageArea = width * height;
+  const figures = [];
+  for (const r of regions) {
+    const w = r.x1 - r.x0, h = r.bottom - r.top;
+    if (w < 12 || h < 12) continue;                     // traços e pontinhos
+    if (w * h > pageArea * 0.55) continue;              // fundo da página
+    if (w > width * 0.9 && h < 14) continue;            // linhas e faixas decorativas de lado a lado
+    const inside = blocks.filter((b) => overlap(b, r) > area(b) * 0.3);
+    if (!inside.length) { figures.push({ ...r, absorbs: [] }); continue; }
+    const textArea = inside.reduce((s, b) => s + area(b), 0);
+    const contained = inside.every((b) => overlap(b, r) > area(b) * 0.8);
+    // gráfico/diagrama com rótulos: pouco texto numa área grande -> vira imagem com os rótulos
+    if (contained && textArea / (w * h) < 0.18 && w > 80 && h > 60) figures.push({ ...r, absorbs: inside });
+  }
+  return figures;
+}
+
+async function analyzePage(page, OPS, { imageScale = 2 } = {}) {
+  const data = await readPage(page, OPS);
+  const lines = buildLines(data);
+  const { canvas, ctx } = await renderCanvas(page, imageScale);
+  let blocks = buildBlocks(lines, ctx, imageScale);
+
+  const shapes = await renderCanvas(page, 1, { withText: false });
+  const figures = findFigures(shapes.ctx, 1, data.width, data.height, blocks);
+  shapes.canvas.width = shapes.canvas.height = 0;
+  const absorbed = new Set(figures.flatMap((f) => f.absorbs));
+  blocks = blocks.filter((b) => !absorbed.has(b));
+
+  const images = [];
+  for (const f of figures) {
+    const im = { x0: f.x0, x1: f.x1, top: f.top, bottom: f.bottom };
+    const c = document.createElement("canvas");
+    c.width = Math.round((im.x1 - im.x0) * imageScale); c.height = Math.round((im.bottom - im.top) * imageScale);
+    c.getContext("2d").drawImage(canvas, im.x0 * imageScale, im.top * imageScale, c.width, c.height, 0, 0, c.width, c.height);
+    im.blob = await new Promise((res) => c.toBlob(res, "image/png"));
+    if (im.blob.size > 400_000) im.blob = await new Promise((res) => c.toBlob(res, "image/jpeg", 0.85));
+    images.push(im);
+  }
+  canvas.width = canvas.height = 0;
+  return { width: data.width, height: data.height, blocks, images, figuresWithText: figures.filter((f) => f.absorbs.length).length };
+}
+
+/** Analisa todas as páginas. Devolve [{ width, height, blocks, images }]. */
+export async function pdfToLayout(arrayBuffer, { onProgress = () => {} } = {}) {
+  const pdfjs = await getPdfjs();
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(arrayBuffer.slice(0)), isEvalSupported: false }).promise;
+  try {
+    const pages = [];
+    for (let n = 1; n <= pdf.numPages; n++) {
+      onProgress(`analisando a página ${n} de ${pdf.numPages}…`);
+      const page = await pdf.getPage(n);
+      pages.push(await analyzePage(page, pdfjs.OPS));
+      page.cleanup();
+    }
+    return pages;
+  } finally {
+    await pdf.destroy();
+  }
+}
+
+export const isNumericText = (t) => NUMERIC_RE.test(t.trim()) && /\d/.test(t);
+export { BULLET_RE };

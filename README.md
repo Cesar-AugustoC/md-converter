@@ -15,12 +15,22 @@ Não precisa instalar nada. A conversão acontece no seu navegador, e os arquivo
 | Organizar PDF | Juntar PDF, Dividir PDF (página a página, por intervalos ou a cada N páginas), Remover páginas, Extrair páginas, Organizar PDF (arrastar, girar e apagar páginas, misturando vários PDFs) |
 | Otimizar | Comprimir PDF (leve, recomendada, máxima), OCR de PDF escaneado e fotos |
 | Converter para PDF | Word, PowerPoint, Excel, JPG/imagens, HTML e Markdown para PDF |
-| Converter de PDF | PDF para Word, Excel (tabelas), JPG/PNG e texto |
+| Converter de PDF | PDF para Word, Excel (a página inteira, no layout original), JPG/PNG e texto |
 | Editar PDF | Girar, Numerar páginas, Marca d'água |
 | Markdown e texto | Qualquer arquivo para Markdown, Markdown para Word/HTML/PDF, Conversor universal (qualquer formato, com prévia e edição) |
 | Imagens | Converter (JPG/PNG/WebP), Comprimir, Redimensionar |
 
 Cada ferramenta segue o mesmo fluxo: escolher ou arrastar os arquivos → ver as miniaturas e ajustar as opções → baixar. Na tela final dá para **continuar com o arquivo gerado** em outra ferramenta (por exemplo, juntar e depois comprimir), sem baixar e enviar de novo.
+
+### PDF para Excel "fiel"
+
+Em vez de procurar só tabelas, o conversor entende a página como blocos posicionados e remonta tudo numa grade de células:
+
+- cada parágrafo ou título vira uma célula (mesclada na largura e altura que ocupava), com **a mesma fonte, tamanho, negrito, itálico e cor**, inclusive trechos em negrito no meio do texto;
+- caixas coloridas viram o fundo da célula (a cor é lida da própria página);
+- tabelas de verdade (com números ou linhas de grade) viram uma célula por item, com números de verdade e bordas;
+- imagens, gráficos e diagramas desenhados viram imagens na mesma posição, sem cobrir o texto;
+- páginas com a mesma estrutura de colunas ficam na mesma aba.
 
 ### O que o conversor universal converte
 
@@ -144,6 +154,8 @@ site/                   # versão online (HTML + JavaScript, publicada no GitHub
 ├── js/writers/         # geradores: Word, PDF, HTML, TXT, Excel/CSV/JSON, imagens
 ├── js/main.js          # páginas: início com a grade de ferramentas e o fluxo de cada ferramenta
 ├── js/tools.js         # catálogo das ferramentas (opções e o que cada uma faz)
+├── js/readers/pdflayout.js  # análise de layout do PDF (blocos, fontes, cores, figuras)
+├── js/writers/layoutsheet.js # layout -> Excel com células mescladas, estilos e imagens
 ├── js/pdftools.js      # edição de PDF com pdf-lib: juntar, dividir, girar, comprimir, numerar, marca d'água
 ├── js/converter.js     # conversor universal
 ├── js/formats.js       # que entrada vira que saída
