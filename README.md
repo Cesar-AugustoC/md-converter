@@ -1,6 +1,6 @@
 # md-converter
 
-Converte documentos para **Markdown (`.md`)**: arraste os arquivos no navegador ou use pela linha de comando.
+Um conjunto de **ferramentas para PDF e documentos** que roda inteiro no navegador: juntar, dividir, comprimir, organizar e converter PDF, Word, Excel, PowerPoint, imagens e **Markdown (`.md`)**. Também tem uma versão de linha de comando em Python.
 
 ### 👉 [Usar online](https://cesar-augustoc.github.io/md-converter/)
 
@@ -8,7 +8,21 @@ Não precisa instalar nada. A conversão acontece no seu navegador, e os arquivo
 
 ![Interface web do md-converter](docs/screenshot.png)
 
-### O que o site converte
+### Ferramentas
+
+| Grupo | Ferramentas |
+|---|---|
+| Organizar PDF | Juntar PDF, Dividir PDF (página a página, por intervalos ou a cada N páginas), Remover páginas, Extrair páginas, Organizar PDF (arrastar, girar e apagar páginas, misturando vários PDFs) |
+| Otimizar | Comprimir PDF (leve, recomendada, máxima), OCR de PDF escaneado e fotos |
+| Converter para PDF | Word, PowerPoint, Excel, JPG/imagens, HTML e Markdown para PDF |
+| Converter de PDF | PDF para Word, Excel (tabelas), JPG/PNG e texto |
+| Editar PDF | Girar, Numerar páginas, Marca d'água |
+| Markdown e texto | Qualquer arquivo para Markdown, Markdown para Word/HTML/PDF, Conversor universal (qualquer formato, com prévia e edição) |
+| Imagens | Converter (JPG/PNG/WebP), Comprimir, Redimensionar |
+
+Cada ferramenta segue o mesmo fluxo: escolher ou arrastar os arquivos → ver as miniaturas e ajustar as opções → baixar. Na tela final dá para **continuar com o arquivo gerado** em outra ferramenta (por exemplo, juntar e depois comprimir), sem baixar e enviar de novo.
+
+### O que o conversor universal converte
 
 | Entrada | Pode virar |
 |---|---|
@@ -108,9 +122,8 @@ Um PDF não guarda "títulos" ou "parágrafos", só letras posicionadas na pági
 
 ## Limitações
 
-- PDFs escaneados (imagem) não têm texto: seria preciso OCR.
-- Tabelas e imagens de PDF ainda não são extraídas; imagens de DOCX são ignoradas.
-- Layouts com várias colunas podem sair com a ordem do texto misturada.
+- **Site**: Word/PowerPoint/Excel para PDF montam o PDF a partir do conteúdo (títulos, listas, tabelas), não copiam o layout exato. A compressão recomendada e a máxima transformam as páginas em imagem (o texto deixa de ser selecionável). PDFs protegidos por senha não são abertos.
+- **Versão Python**: PDFs escaneados não são lidos (sem OCR); tabelas e imagens de PDF não são extraídas; layouts com várias colunas podem sair com a ordem misturada.
 
 ## Desenvolvimento
 
@@ -129,7 +142,11 @@ Os testes criam PDFs e DOCX de exemplo na hora, então não há arquivos binári
 site/                   # versão online (HTML + JavaScript, publicada no GitHub Pages)
 ├── js/readers/         # leitores: pdf, office (docx/odt/pptx/odp/epub), planilhas, texto, imagens
 ├── js/writers/         # geradores: Word, PDF, HTML, TXT, Excel/CSV/JSON, imagens
-├── js/formats.js       # catálogo: que entrada vira que saída
+├── js/main.js          # páginas: início com a grade de ferramentas e o fluxo de cada ferramenta
+├── js/tools.js         # catálogo das ferramentas (opções e o que cada uma faz)
+├── js/pdftools.js      # edição de PDF com pdf-lib: juntar, dividir, girar, comprimir, numerar, marca d'água
+├── js/converter.js     # conversor universal
+├── js/formats.js       # que entrada vira que saída
 └── vendor/             # bibliotecas de terceiros (veja vendor/README.md)
 src/mdconverter/
 ├── cli.py              # comando `mdconv`

@@ -11,6 +11,7 @@ para o site funcionar sem depender de CDN:
 | `jszip.min.js` | jszip | 3.10.2 | MIT (ou GPLv3) |
 | `docx.iife.js` | docx (`dist/index.iife.js`) | 9.16.2 | MIT |
 | `pdfmake.min.js`, `vfs_fonts.js` | pdfmake | 0.3.16 | MIT (fontes Roboto: Apache-2.0) |
+| `pdf-lib.min.js` | pdf-lib | 1.17.1 | MIT |
 | `ocr/tesseract.min.js`, `ocr/worker.min.js` | tesseract.js | 7.0.0 | Apache-2.0 |
 | `ocr/core/*` | tesseract.js-core (variantes `*-lstm.wasm.js`) | 7.0.0 | Apache-2.0 |
 | `ocr/lang/por.traineddata.gz`, `eng.traineddata.gz` | @tesseract.js-data/por e /eng (`4.0.0_best_int`) | 1.0.0 | Apache-2.0 |

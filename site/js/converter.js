@@ -1,4 +1,4 @@
-// Interface: receber arquivos, mostrar prévia, escolher o formato e baixar.
+// Conversor universal (tela #/converter): receber arquivos, mostrar prévia, escolher o formato e baixar.
 
 import { ACCEPT, OUTPUTS, ensureText, needsText, outputsFor, produce, readFile } from "./formats.js";
 import { DOCUMENT_CSS, markdownToHtmlBody } from "./writers/document.js";
@@ -14,7 +14,7 @@ for (const [id, o] of Object.entries(OUTPUTS)) allFormat.append(new Option(o.lab
 /* Utilidades -------------------------------------------------------------------------------- */
 
 function toast(msg) {
-  const el = $("#toast");
+  const el = $("#conv-toast");
   el.textContent = msg; el.hidden = !msg;
   clearTimeout(toast.t);
   if (msg) toast.t = setTimeout(() => (el.hidden = true), 7000);
@@ -225,11 +225,12 @@ picker.addEventListener("change", () => addFiles(picker.files));
 ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
 drop.addEventListener("drop", (e) => addFiles(e.dataTransfer.files));
 // soltar fora da área também funciona (e não abre o arquivo no navegador)
-window.addEventListener("dragover", (e) => e.preventDefault());
-window.addEventListener("drop", (e) => { e.preventDefault(); if (!drop.contains(e.target)) addFiles(e.dataTransfer.files); });
+const active = () => !document.getElementById("view-converter").hidden;
+window.addEventListener("drop", (e) => { if (active() && !drop.contains(e.target)) addFiles(e.dataTransfer.files); });
 
 // colar (Ctrl+V): arquivos, imagens copiadas, trechos de páginas web ou texto
 document.addEventListener("paste", (e) => {
+  if (!active()) return;
   if (e.target.closest?.("textarea, input")) return;
   const data = e.clipboardData;
   if (!data) return;
@@ -239,4 +240,3 @@ document.addEventListener("paste", (e) => {
   else if (text) { e.preventDefault(); addFiles([new File([text], "colado.txt", { type: "text/plain" })]); }
 });
 
-window.appReady = true;

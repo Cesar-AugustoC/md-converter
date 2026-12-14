@@ -69,3 +69,6 @@ export function getOcrWorker(onProgress) {
   ocrProgress = onProgress;
   return ocrWorker;
 }
+
+// pdf-lib: editar PDFs (juntar, dividir, girar, numerar, marca d'água...)
+export const getPdfLib = () => loadScript("pdf-lib.min.js", "PDFLib");

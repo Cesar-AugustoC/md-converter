@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>md-converter · conversor de arquivos</title>
-<meta name="description" content="Converta PDF, Word, PowerPoint, Excel, imagens e mais para Markdown, Word, PDF, HTML ou texto. Tudo no seu navegador.">
+<title>md-converter · ferramentas para PDF e documentos</title>
+<meta name="description" content="Juntar, dividir, comprimir e converter PDF, Word, Excel, PowerPoint, imagens e Markdown. Grátis e direto no navegador: seus arquivos não saem do seu computador.">
 <script>
   // Mostra na tela qualquer erro que impeça o site de funcionar (em vez de "nada acontecer").
   window.showAppError = function (msg) {
@@ -23,35 +23,161 @@
     window.showAppError(String((e.reason && e.reason.message) || e.reason));
   });
   setTimeout(function () {
-    if (!window.appReady) window.showAppError("O conversor não terminou de carregar. Atualize a página (Ctrl+F5). Se continuar, teste em outro navegador ou desative extensões que bloqueiam scripts.");
+    if (!window.appReady) window.showAppError("O site não terminou de carregar. Atualize a página (Ctrl+F5). Se continuar, teste em outro navegador ou desative extensões que bloqueiam scripts.");
   }, 10000);
 </script>
 <style>
   :root {
     /* Paleta "Natural & Sophisticated": Wine Red #7F011F (principal), Light Sand #F5EBD0,
-       Soft Charcoal #302A2A, Sage Green #A3A98B, Muted Gold #C6A15B */
+       Soft Charcoal #302A2A, Sage Green #A3A98B, Muted Gold #C6A15B, Slate Blue #526B7A */
     --bg: #f5ebd0; --panel: #fffaf0; --text: #302a2a; --muted: #6e6359;
-    --border: #e2d5b3; --accent: #7f011f; --accent-text: #7f011f; --on-accent: #f5ebd0;
+    --border: #e2d5b3; --accent: #7f011f; --accent-hover: #9a0a2c; --accent-text: #7f011f; --on-accent: #f5ebd0;
     --accent-soft: #f6e2dc; --ok: #5b6446; --err: #b3261e; --code-bg: #faf3e3; --badge: #ece2c6;
+    --shadow: 0 1px 2px rgba(48,42,42,.06), 0 4px 14px rgba(48,42,42,.06);
+    --c-organizar: #7f011f; --c-otimizar: #5b6446; --c-para-pdf: #a37a2c; --c-de-pdf: #526b7a;
+    --c-editar: #8a3b52; --c-markdown: #302a2a; --c-imagens: #6b7f8c;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #1f1b1b; --panel: #302a2a; --text: #f5ebd0; --muted: #b3a892;
-      --border: #463e3d; --accent: #7f011f; --accent-text: #c6a15b; --on-accent: #f5ebd0;
-      --accent-soft: #3a2427; --ok: #a3a98b; --err: #f08a80; --code-bg: #262121; --badge: #3d3534;
+      --border: #463e3d; --accent-text: #c6a15b; --accent-soft: #3a2427; --ok: #a3a98b; --err: #f08a80;
+      --code-bg: #262121; --badge: #3d3534; --shadow: 0 1px 2px rgba(0,0,0,.3);
+      --c-markdown: #8f8276; --c-organizar: #a3142f;
     }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 1000px; margin: 0 auto; padding: 32px 20px 64px; }
-  h1 { margin: 0; font-size: 26px; }
-  h1 span { color: var(--accent-text); }
-  .subtitle { margin: 4px 0 24px; color: var(--muted); }
+  a { color: inherit; }
+  [hidden] { display: none !important; }
 
-  #app-error { background: var(--accent-soft); border: 1px solid var(--err); color: var(--text); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
+  /* Cabeçalho */
+  .topbar { background: var(--panel); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
+  .topbar-in { max-width: 1240px; margin: 0 auto; padding: 0 20px; height: 60px; display: flex; align-items: center; gap: 28px; }
+  .logo { font-weight: 800; font-size: 20px; text-decoration: none; letter-spacing: -.3px; white-space: nowrap; }
+  .logo span { color: var(--accent-text); }
+  .topnav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  .topnav a { text-decoration: none; font-weight: 600; font-size: 14px; padding: 8px 10px; border-radius: 8px; white-space: nowrap; }
+  .topnav a:hover, .topnav a.on { color: var(--accent-text); background: var(--accent-soft); }
+
+  main { max-width: 1240px; margin: 0 auto; padding: 0 20px 64px; }
+  #app-error { background: var(--accent-soft); border: 1px solid var(--err); border-radius: 10px; padding: 12px 16px; margin-top: 16px; }
   #app-error strong { color: var(--err); }
   #app-error ul { margin: 6px 0 0; padding-left: 20px; font-size: 14px; }
 
+  /* Início */
+  .hero { text-align: center; padding: 44px 0 20px; }
+  .hero h1 { font-size: clamp(26px, 4vw, 40px); line-height: 1.15; margin: 0 auto 12px; max-width: 760px; letter-spacing: -.5px; }
+  .hero p { margin: 0 auto; color: var(--muted); font-size: 17px; max-width: 640px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 26px 0 26px; }
+  .chip { border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 99px; padding: 7px 16px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .chip:hover { border-color: var(--accent-text); color: var(--accent-text); }
+  .chip[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+  .tool-card { display: flex; flex-direction: column; gap: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 20px; text-decoration: none; box-shadow: var(--shadow); transition: transform .12s, border-color .12s; min-height: 170px; }
+  .tool-card:hover { transform: translateY(-2px); border-color: var(--accent-text); }
+  .tool-card h3 { margin: 0; font-size: 17px; }
+  .tool-card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+  .icon { width: 44px; height: 44px; border-radius: 11px; display: grid; place-items: center; color: #fff; background: var(--c, var(--accent)); font-weight: 800; font-size: 15px; flex: none; }
+  .icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .icon.big { width: 60px; height: 60px; border-radius: 15px; font-size: 20px; }
+  .icon.big svg { width: 32px; height: 32px; }
+  .why { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 40px; }
+  .why div { padding: 4px 4px; }
+  .why h4 { margin: 0 0 4px; font-size: 15px; }
+  .why p { margin: 0; color: var(--muted); font-size: 14px; }
+
+  /* Ferramenta */
+  .tool-top { text-align: center; padding: 36px 0 8px; }
+  .tool-top .icon { margin: 0 auto 12px; }
+  .tool-top h1 { margin: 0 0 6px; font-size: clamp(26px, 4vw, 38px); letter-spacing: -.5px; }
+  .tool-top p { margin: 0 auto; color: var(--muted); font-size: 17px; max-width: 620px; }
+  .back { display: inline-block; margin-top: 16px; font-size: 14px; color: var(--muted); text-decoration: none; }
+  .back:hover { color: var(--accent-text); }
+
+  .upload { text-align: center; padding: 30px 0 10px; }
+  .pick { display: inline-flex; align-items: center; gap: 10px; background: var(--accent); color: var(--on-accent); border: none; border-radius: 14px; padding: 22px 46px; font: inherit; font-size: 21px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 18px rgba(127,1,31,.25); }
+  .pick:hover { background: var(--accent-hover); }
+  .pick:focus-visible, .big-btn:focus-visible { outline: 3px solid var(--accent-text); outline-offset: 3px; }
+  .upload small { display: block; margin-top: 14px; color: var(--muted); font-size: 14px; }
+  .dropzone-hint { position: fixed; inset: 0; background: rgba(127,1,31,.82); color: #f5ebd0; display: grid; place-items: center; font-size: 30px; font-weight: 800; z-index: 50; pointer-events: none; }
+  #toast { margin: 14px auto 0; color: var(--err); font-size: 14px; text-align: center; max-width: 700px; }
+
+  .work { display: grid; grid-template-columns: 1fr 340px; gap: 22px; margin-top: 26px; align-items: start; }
+  .board { background: var(--code-bg); border: 1px solid var(--border); border-radius: 14px; padding: 20px; min-height: 340px; }
+  .board-hint { margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+  .tiles { display: flex; flex-wrap: wrap; gap: 16px; }
+  .tile { position: relative; width: 170px; background: var(--panel); border: 2px solid var(--border); border-radius: 12px; padding: 10px 10px 8px; box-shadow: var(--shadow); user-select: none; }
+  .tile[draggable="true"] { cursor: grab; }
+  .tile.dragging { opacity: .4; }
+  .tile.drop-before { box-shadow: -5px 0 0 var(--accent-text); }
+  .tile.drop-after { box-shadow: 5px 0 0 var(--accent-text); }
+  .thumb { height: 150px; display: grid; place-items: center; overflow: hidden; }
+  .thumb canvas, .thumb img { max-width: 148px; max-height: 148px; box-shadow: 0 1px 4px rgba(0,0,0,.18); transition: transform .2s; background: #fff; }
+  .thumb .ext { width: 96px; height: 124px; border-radius: 8px; background: var(--badge); color: var(--muted); display: grid; place-items: center; font-weight: 800; font-size: 18px; }
+  .tile .label { margin-top: 8px; font-size: 13px; font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile .sub { font-size: 12px; color: var(--muted); text-align: center; }
+  .tile-btns { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; opacity: 0; transition: opacity .15s; }
+  .tile:hover .tile-btns, .tile:focus-within .tile-btns { opacity: 1; }
+  @media (hover: none) { .tile-btns { opacity: 1; } }
+  .tile-btns button { width: 30px; height: 30px; border-radius: 50%; border: none; background: var(--text); color: var(--bg); cursor: pointer; font-size: 15px; line-height: 1; padding: 0; }
+  .tile-btns button:hover { background: var(--accent); color: #fff; }
+  .tile.page { cursor: pointer; }
+  .tile.page.sel-remove { border-color: var(--err); }
+  .tile.page.sel-remove .thumb { opacity: .35; }
+  .tile.page.sel-remove::after { content: "✕"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 56px; color: var(--err); pointer-events: none; }
+  .tile.page.sel-keep { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--panel)); }
+  .tile.page.sel-keep::after { content: "✓"; position: absolute; top: 8px; left: 8px; width: 26px; height: 26px; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center; font-weight: 800; }
+  .tile.add { display: grid; place-items: center; border-style: dashed; cursor: pointer; color: var(--accent-text); font-weight: 700; min-height: 206px; background: transparent; box-shadow: none; font: inherit; }
+  .tile.add span { font-size: 44px; line-height: 1; display: block; text-align: center; }
+
+  .side { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 20px; position: sticky; top: 80px; box-shadow: var(--shadow); }
+  .side h2 { margin: 0 0 14px; font-size: 19px; text-align: center; }
+  .opt { margin-bottom: 16px; }
+  .opt > label, .opt legend { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; padding: 0; }
+  .opt fieldset { border: none; margin: 0; padding: 0; }
+  .radio { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 6px; cursor: pointer; font-size: 14px; }
+  .radio:has(input:checked) { border-color: var(--accent-text); background: var(--accent-soft); }
+  .radio input { margin-top: 3px; accent-color: var(--accent); }
+  .check { display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
+  .check input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .opt input[type=text], .opt input[type=number], .opt select { width: 100%; font: inherit; font-size: 14px; padding: 9px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+  .opt input[type=range] { width: 100%; accent-color: var(--accent); }
+  .opt input[type=color] { width: 60px; height: 34px; border: 1px solid var(--border); border-radius: 8px; background: none; padding: 2px; }
+  .side .note { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
+  .side .count { font-size: 14px; text-align: center; color: var(--muted); margin: 0 0 12px; }
+  .row-btns { display: flex; gap: 6px; margin-bottom: 14px; }
+  .row-btns button, .ghost { flex: 1; font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; }
+  .row-btns button:hover, .ghost:hover { border-color: var(--accent-text); color: var(--accent-text); }
+  .big-btn { display: flex; width: 100%; justify-content: center; align-items: center; gap: 8px; background: var(--accent); color: var(--on-accent); border: none; border-radius: 12px; padding: 16px 20px; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; text-decoration: none; }
+  .big-btn:hover { background: var(--accent-hover); }
+  .big-btn:disabled { opacity: .5; cursor: default; }
+
+  .busy, .done { text-align: center; padding: 50px 0 20px; }
+  .busy h2, .done h2 { font-size: clamp(22px, 3vw, 30px); margin: 0 0 10px; }
+  .busy p { color: var(--muted); margin: 0; min-height: 24px; }
+  .big-spinner { width: 64px; height: 64px; border: 6px solid var(--border); border-top-color: var(--accent-text); border-radius: 50%; animation: spin .9s linear infinite; margin: 0 auto 22px; }
+  .done .check-mark { width: 70px; height: 70px; border-radius: 50%; background: var(--ok); color: #fff; font-size: 38px; display: grid; place-items: center; margin: 0 auto 16px; }
+  .done .info { color: var(--muted); margin: 0 0 22px; }
+  .done .big-btn { display: inline-flex; width: auto; padding: 20px 48px; font-size: 21px; }
+  .done .links { margin-top: 16px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .done .links .ghost { flex: none; }
+  .preview-box { max-width: 820px; margin: 26px auto 0; text-align: left; }
+  .preview-box textarea { width: 100%; height: 320px; border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--code-bg); color: var(--text); font: 13px/1.55 ui-monospace, "Cascadia Code", Consolas, monospace; resize: vertical; }
+  .next { margin: 40px auto 0; max-width: 900px; }
+  .next h3 { font-size: 16px; margin: 0 0 12px; color: var(--muted); font-weight: 600; }
+  .next-list { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .next-list a { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px 16px 10px 10px; text-decoration: none; font-weight: 600; font-size: 14px; }
+  .next-list a:hover { border-color: var(--accent-text); color: var(--accent-text); }
+  .next-list .icon { width: 34px; height: 34px; border-radius: 9px; font-size: 12px; }
+  .next-list .icon svg { width: 18px; height: 18px; }
+  .err-box { max-width: 700px; margin: 24px auto 0; background: var(--accent-soft); border: 1px solid var(--err); border-radius: 12px; padding: 14px 18px; text-align: center; }
+  .err-box strong { color: var(--err); }
+
+  /* Conversor universal */
+  .conv-head { text-align: center; padding: 36px 0 20px; }
+  .conv-head h1 { margin: 0 0 6px; font-size: clamp(26px, 4vw, 38px); }
+  .conv-head p { margin: 0 auto; color: var(--muted); font-size: 17px; max-width: 640px; }
+  #view-converter .conv-body { max-width: 1000px; margin: 0 auto; }
   #drop {
     display: block; border: 2px dashed var(--border); border-radius: 14px; background: var(--panel);
     padding: 36px 20px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; position: relative;
@@ -62,7 +188,7 @@
   #drop small { color: var(--muted); display: block; }
   #drop .formats { margin-top: 10px; font-size: 13px; color: var(--muted); }
   #drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-  #toast { margin-top: 10px; color: var(--err); font-size: 14px; }
+  #conv-toast { margin-top: 10px; color: var(--err); font-size: 14px; }
 
   .toolbar { display: flex; justify-content: space-between; align-items: center; margin: 24px 0 12px; gap: 12px; flex-wrap: wrap; }
   .toolbar h2 { font-size: 16px; margin: 0; }
@@ -109,48 +235,157 @@
     border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; vertical-align: -2px; margin-right: 4px;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
-  footer { margin-top: 32px; color: var(--muted); font-size: 13px; text-align: center; }
-  footer a { color: inherit; }
-  [hidden] { display: none !important; }
+
+  footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; text-align: center; }
+  @media (max-width: 860px) {
+    .work { grid-template-columns: 1fr; }
+    .side { position: static; }
+    .topbar-in { gap: 12px; }
+    .tile { width: calc(50% - 8px); }
+    .thumb canvas, .thumb img { max-width: 100%; }
+  }
+  @media (max-width: 560px) {
+    .grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .tool-card { padding: 14px; min-height: 0; gap: 8px; }
+    .tool-card h3 { font-size: 15px; }
+    .tool-card p { font-size: 13px; }
+    .icon { width: 38px; height: 38px; }
+    .pick { padding: 18px 28px; font-size: 18px; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <h1><span>md</span>-converter</h1>
-  <p class="subtitle">Converta documentos, planilhas e imagens para Markdown, Word, PDF, HTML e mais. Tudo acontece no seu navegador.</p>
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="logo" href="#/"><span>md</span>-converter</a>
+    <nav class="topnav" aria-label="Ferramentas mais usadas">
+      <a href="#/juntar-pdf">Juntar PDF</a>
+      <a href="#/dividir-pdf">Dividir PDF</a>
+      <a href="#/comprimir-pdf">Comprimir PDF</a>
+      <a href="#/pdf-para-word">PDF para Word</a>
+      <a href="#/para-markdown">Para Markdown</a>
+      <a href="#/converter">Conversor universal</a>
+      <a href="#/">Todas as ferramentas</a>
+    </nav>
+  </div>
+</header>
 
+<main>
   <div id="app-error" role="alert" hidden>
-    <strong>Algo deu errado no conversor.</strong> Se o problema continuar, mande um print desta mensagem:
+    <strong>Algo deu errado no site.</strong> Se o problema continuar, mande um print desta mensagem:
     <ul></ul>
   </div>
 
-  <label id="drop">
-    <strong>Arraste os arquivos aqui</strong>
-    <small>ou clique para escolher · ou cole com Ctrl+V</small>
-    <div class="formats">PDF · Word · PowerPoint · Excel · CSV · ODT/ODS/ODP · EPUB · RTF · HTML · TXT · JSON · código · imagens (PNG, JPG, WebP, SVG…)</div>
-    <input id="picker" type="file" multiple>
-  </label>
-  <div id="toast" role="status" hidden></div>
-
-  <div class="toolbar" id="toolbar" hidden>
-    <h2 id="count"></h2>
-    <div class="actions">
-      <label class="inline">Converter todos para
-        <select id="all-format"><option value="">(escolha)</option></select>
-      </label>
-      <button id="clear">Limpar</button>
-      <button id="zip" class="primary">Baixar todos (.zip)</button>
+  <!-- Início: grade de ferramentas -->
+  <section id="view-home">
+    <div class="hero">
+      <h1>Todas as ferramentas para seus PDFs e documentos, num lugar só</h1>
+      <p>Junte, divida, comprima e converta PDF, Word, Excel, PowerPoint, imagens e Markdown. Grátis, sem cadastro e sem enviar seus arquivos para nenhum servidor.</p>
     </div>
-  </div>
-  <section id="results" aria-live="polite"></section>
+    <div class="chips" id="chips" role="group" aria-label="Filtrar ferramentas"></div>
+    <div class="grid" id="tool-grid"></div>
+    <div class="why">
+      <div><h4>🔒 Seus arquivos não saem do computador</h4><p>Tudo é processado no seu navegador. Nada é enviado pela internet.</p></div>
+      <div><h4>⚡ Sem instalar nada</h4><p>Funciona no Edge, Chrome, Firefox e Safari, no computador ou no celular.</p></div>
+      <div><h4>🧠 Leitura inteligente</h4><p>Reconhece títulos, listas, tabelas, colunas e até texto em imagens (OCR).</p></div>
+    </div>
+  </section>
+
+  <!-- Tela de uma ferramenta -->
+  <section id="view-tool" hidden>
+    <div class="tool-top">
+      <div class="icon big" id="tool-icon"></div>
+      <h1 id="tool-title"></h1>
+      <p id="tool-desc"></p>
+    </div>
+
+    <div class="upload" id="stage-upload">
+      <button class="pick" id="pick-btn" type="button"></button>
+      <small id="pick-hint">ou arraste os arquivos para cá</small>
+      <input id="tool-picker" type="file" hidden>
+    </div>
+    <div id="toast" role="status" hidden></div>
+
+    <div class="work" id="stage-work" hidden>
+      <div class="board">
+        <p class="board-hint" id="board-hint" hidden></p>
+        <div class="tiles" id="tiles"></div>
+      </div>
+      <aside class="side">
+        <h2 id="side-title"></h2>
+        <p class="count" id="sel-count" hidden></p>
+        <div id="options"></div>
+        <p class="note" id="tool-note" hidden></p>
+        <button class="big-btn" id="run-btn" type="button"></button>
+      </aside>
+    </div>
+
+    <div class="busy" id="stage-busy" hidden>
+      <div class="big-spinner"></div>
+      <h2 id="busy-title">Trabalhando nos seus arquivos…</h2>
+      <p id="busy-msg" aria-live="polite"></p>
+    </div>
+
+    <div class="done" id="stage-done" hidden>
+      <div class="check-mark">✓</div>
+      <h2 id="done-title"></h2>
+      <p class="info" id="done-info"></p>
+      <a class="big-btn" id="done-download" href="#" download>⬇ Baixar</a>
+      <div class="links">
+        <button class="ghost" id="done-edit" type="button">← Voltar e ajustar</button>
+        <button class="ghost" id="done-again" type="button">Começar de novo</button>
+      </div>
+      <div class="preview-box" id="done-preview" hidden>
+        <div class="row-btns"><button id="copy-preview" type="button">Copiar texto</button></div>
+        <textarea readonly aria-label="Texto gerado"></textarea>
+      </div>
+      <div class="next">
+        <h3>Continuar com este arquivo:</h3>
+        <div class="next-list" id="next-list"></div>
+      </div>
+    </div>
+
+    <div class="err-box" id="tool-error" role="alert" hidden><strong>Não deu certo.</strong> <span></span></div>
+    <div style="text-align:center"><a class="back" href="#/">← Todas as ferramentas</a></div>
+  </section>
+
+  <!-- Conversor universal (versão anterior do site) -->
+  <section id="view-converter" hidden>
+    <div class="conv-head">
+      <div class="icon big" style="--c: var(--c-markdown); margin: 0 auto 12px" id="conv-icon"></div>
+      <h1>Conversor universal</h1>
+      <p>Qualquer arquivo para qualquer formato: Markdown, Word, PDF, HTML, texto, Excel e imagens. Veja a prévia e edite o texto antes de baixar.</p>
+    </div>
+    <div class="conv-body">
+      <label id="drop">
+        <strong>Arraste os arquivos aqui</strong>
+        <small>ou clique para escolher · ou cole com Ctrl+V</small>
+        <div class="formats">PDF · Word · PowerPoint · Excel · CSV · ODT/ODS/ODP · EPUB · RTF · HTML · TXT · JSON · código · imagens (PNG, JPG, WebP, SVG…)</div>
+        <input id="picker" type="file" multiple>
+      </label>
+      <div id="conv-toast" class="toast" role="status" hidden></div>
+      <div class="toolbar" id="toolbar" hidden>
+        <h2 id="count"></h2>
+        <div class="actions">
+          <label class="inline">Converter todos para
+            <select id="all-format"><option value="">(escolha)</option></select>
+          </label>
+          <button id="clear">Limpar</button>
+          <button id="zip" class="primary">Baixar todos (.zip)</button>
+        </div>
+      </div>
+      <section id="results" aria-live="polite"></section>
+    </div>
+    <div style="text-align:center"><a class="back" href="#/">← Todas as ferramentas</a></div>
+  </section>
 
   <footer>
-    Seus arquivos não são enviados para nenhum servidor: a conversão é feita no seu navegador.
+    Seus arquivos não são enviados para nenhum servidor: tudo acontece no seu navegador.
     · <a href="https://github.com/Cesar-AugustoC/md-converter">código no GitHub</a>
-    · <span id="version">v2.0</span>
+    · <span id="version">v3.0</span>
   </footer>
 </main>
-
+<div class="dropzone-hint" id="drop-hint" hidden>Solte os arquivos aqui</div>
 <template id="card-tpl">
   <article class="card">
     <div class="card-head">
@@ -180,7 +415,7 @@
   </article>
 </template>
 
-<script nomodule>window.showAppError("Este navegador é antigo demais para o conversor. Use uma versão recente do Edge, Chrome, Firefox ou Safari.");</script>
-<script type="module" src="js/app.js" onerror="window.showAppError('Não foi possível carregar o arquivo js/app.js. Atualize a página (Ctrl+F5).')"></script>
+<script nomodule>window.showAppError("Este navegador é antigo demais para o site. Use uma versão recente do Edge, Chrome, Firefox ou Safari.");</script>
+<script type="module" src="js/main.js" onerror="window.showAppError('Não foi possível carregar o arquivo js/main.js. Atualize a página (Ctrl+F5).')"></script>
 </body>
 </html>
