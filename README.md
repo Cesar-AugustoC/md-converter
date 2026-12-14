@@ -8,19 +8,35 @@ Não precisa instalar nada. A conversão acontece no seu navegador, e os arquivo
 
 ![Interface web do md-converter](docs/screenshot.png)
 
+### O que o site converte
+
+| Entrada | Pode virar |
+|---|---|
+| PDF (inclusive escaneado, com OCR) | Markdown, Word, HTML, TXT, Excel/CSV (tabelas), imagens PNG/JPG das páginas |
+| Word (.docx), ODT, RTF, EPUB, PowerPoint (.pptx), ODP | Markdown, Word, PDF, HTML, TXT, Excel/CSV (tabelas) |
+| Excel (.xlsx), ODS, CSV, TSV | Markdown, Excel, CSV, JSON, PDF, Word, HTML, TXT |
+| HTML, TXT, JSON, XML, código-fonte | Markdown, Word, PDF, HTML, TXT |
+| Imagens (PNG, JPG, WebP, GIF, BMP, SVG, AVIF) | PNG, JPG, WebP, PDF e — lendo o texto da imagem (OCR) — Markdown, Word, TXT |
+
+Também dá para **colar** (Ctrl+V) um trecho de página web, um texto ou uma imagem copiada.
+
+### Leitura "inteligente"
+
+O conversor tenta reconstruir a estrutura do documento, não só o texto:
+
+- **Fontes**: negrito, itálico e fonte de código (Courier, Consolas...) viram `**negrito**`, `*itálico*` e `` `código` ``.
+- **Títulos**: fontes maiores que o texto normal viram `#`, `##`... (a maior = `#`). Também em Word/ODT formatados "na mão", sem usar os estilos de título.
+- **Blocos**: listas com níveis (pelo recuo), tabelas (blocos de texto alinhados em colunas), blocos de código e citações.
+- **Layout de PDF**: páginas em duas colunas são lidas na ordem certa; cabeçalho, rodapé e número de página repetidos são removidos; parágrafos são remontados (inclusive entre páginas) e palavras hifenizadas no fim da linha são juntadas; links continuam clicáveis.
+- **Números brasileiros**: ao exportar tabelas para Excel, "1.200" e "1.250,50" viram números de verdade.
+
+Formatos antigos (.doc, .xls, .ppt) não abrem no navegador: o site avisa e sugere salvar como .docx/.xlsx/.pptx.
+
 | | Online | Versão para computador (Python) |
 |---|---|---|
-| PDF, DOCX, HTML, TXT | ✅ | ✅ |
-| DOC, ODT, RTF | ❌ (salve como .docx) | ✅ (com LibreOffice) |
+| Formatos de entrada | todos acima | PDF, DOCX, DOC, ODT, RTF, HTML, TXT |
+| Formatos de saída | Markdown, Word, PDF, HTML, TXT, Excel, CSV, JSON, imagens | Markdown |
 | Instalação | nenhuma | `pip install .` |
-
-| Formato | Como é convertido |
-|---|---|
-| `.pdf` | [pdfplumber](https://github.com/jsvine/pdfplumber) + heurísticas para títulos, parágrafos e listas |
-| `.docx` | [mammoth](https://github.com/mwilliamson/python-mammoth) → HTML → Markdown (mantém títulos, negrito, itálico, listas e tabelas) |
-| `.doc`, `.odt`, `.rtf` | LibreOffice converte para `.docx` e depois segue o caminho acima |
-| `.html`, `.htm` | [markdownify](https://github.com/matthewwithanm/python-markdownify) |
-| `.txt`, `.md` | lidos como texto (detecta UTF-8 / Windows-1252 / Latin-1) |
 
 ## Versão para computador
 
@@ -111,8 +127,10 @@ Os testes criam PDFs e DOCX de exemplo na hora, então não há arquivos binári
 
 ```
 site/                   # versão online (HTML + JavaScript, publicada no GitHub Pages)
-├── js/                 # conversores em JS: mesmas regras da versão Python
-└── vendor/             # pdf.js, mammoth, turndown, marked (veja vendor/README.md)
+├── js/readers/         # leitores: pdf, office (docx/odt/pptx/odp/epub), planilhas, texto, imagens
+├── js/writers/         # geradores: Word, PDF, HTML, TXT, Excel/CSV/JSON, imagens
+├── js/formats.js       # catálogo: que entrada vira que saída
+└── vendor/             # bibliotecas de terceiros (veja vendor/README.md)
 src/mdconverter/
 ├── cli.py              # comando `mdconv`
 ├── web/                # comando `mdconv-web` (Flask + página em static/index.html)

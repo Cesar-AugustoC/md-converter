@@ -13,7 +13,7 @@ function crc32(bytes) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-/** files: [{ name, text }] -> Blob do .zip */
+/** files: [{ name, text }] ou [{ name, data: Uint8Array }] -> Blob do .zip */
 export function makeZip(files) {
   const enc = new TextEncoder();
   const local = [], central = [];
@@ -22,10 +22,10 @@ export function makeZip(files) {
 
   for (const file of files) {
     let name = file.name, n = 2;
-    while (used.has(name)) name = file.name.replace(/(\.md)?$/, ` (${n++})$1`);
+    while (used.has(name)) name = file.name.replace(/(\.[^.]+)?$/, ` (${n++})$1`);
     used.add(name);
 
-    const nameBytes = enc.encode(name), data = enc.encode(file.text), crc = crc32(data);
+    const nameBytes = enc.encode(name), data = file.data ?? enc.encode(file.text), crc = crc32(data);
     const header = new DataView(new ArrayBuffer(30));
     header.setUint32(0, 0x04034b50, true);
     header.setUint16(4, 20, true);

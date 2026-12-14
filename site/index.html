@@ -3,62 +3,92 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>md-converter</title>
+<title>md-converter · conversor de arquivos</title>
+<meta name="description" content="Converta PDF, Word, PowerPoint, Excel, imagens e mais para Markdown, Word, PDF, HTML ou texto. Tudo no seu navegador.">
+<script>
+  // Mostra na tela qualquer erro que impeça o site de funcionar (em vez de "nada acontecer").
+  window.showAppError = function (msg) {
+    var el = document.getElementById("app-error");
+    if (!el) { document.addEventListener("DOMContentLoaded", function () { window.showAppError(msg); }); return; }
+    el.hidden = false;
+    var li = document.createElement("li");
+    li.textContent = msg;
+    el.querySelector("ul").appendChild(li);
+  };
+  window.addEventListener("error", function (e) {
+    if (e.target && e.target !== window && e.target.src) return; // tratado no onerror do próprio <script>
+    window.showAppError((e.message || "Erro desconhecido") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : ""));
+  });
+  window.addEventListener("unhandledrejection", function (e) {
+    window.showAppError(String((e.reason && e.reason.message) || e.reason));
+  });
+  setTimeout(function () {
+    if (!window.appReady) window.showAppError("O conversor não terminou de carregar. Atualize a página (Ctrl+F5). Se continuar, teste em outro navegador ou desative extensões que bloqueiam scripts.");
+  }, 10000);
+</script>
 <style>
   :root {
     /* Paleta "Natural & Sophisticated": Wine Red #7F011F (principal), Light Sand #F5EBD0,
        Soft Charcoal #302A2A, Sage Green #A3A98B, Muted Gold #C6A15B */
     --bg: #f5ebd0; --panel: #fffaf0; --text: #302a2a; --muted: #6e6359;
     --border: #e2d5b3; --accent: #7f011f; --accent-text: #7f011f; --on-accent: #f5ebd0;
-    --accent-soft: #f6e2dc; --ok: #5b6446; --err: #b3261e; --code-bg: #faf3e3;
+    --accent-soft: #f6e2dc; --ok: #5b6446; --err: #b3261e; --code-bg: #faf3e3; --badge: #ece2c6;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #1f1b1b; --panel: #302a2a; --text: #f5ebd0; --muted: #b3a892;
       --border: #463e3d; --accent: #7f011f; --accent-text: #c6a15b; --on-accent: #f5ebd0;
-      --accent-soft: #3a2427; --ok: #a3a98b; --err: #f08a80; --code-bg: #262121;
+      --accent-soft: #3a2427; --ok: #a3a98b; --err: #f08a80; --code-bg: #262121; --badge: #3d3534;
     }
   }
   * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--bg); color: var(--text);
-    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  }
-  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1000px; margin: 0 auto; padding: 32px 20px 64px; }
   h1 { margin: 0; font-size: 26px; }
   h1 span { color: var(--accent-text); }
   .subtitle { margin: 4px 0 24px; color: var(--muted); }
 
+  #app-error { background: var(--accent-soft); border: 1px solid var(--err); color: var(--text); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
+  #app-error strong { color: var(--err); }
+  #app-error ul { margin: 6px 0 0; padding-left: 20px; font-size: 14px; }
+
   #drop {
-    display: block; border: 2px dashed var(--border); border-radius: 14px;
-    background: var(--panel); padding: 40px 20px; text-align: center; cursor: pointer;
-    transition: border-color .15s, background .15s;
+    display: block; border: 2px dashed var(--border); border-radius: 14px; background: var(--panel);
+    padding: 36px 20px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; position: relative;
   }
   #drop:hover, #drop.over { border-color: var(--accent-text); background: var(--accent-soft); }
   #drop:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; }
   #drop strong { display: block; font-size: 17px; margin-bottom: 4px; }
-  #drop small { color: var(--muted); }
+  #drop small { color: var(--muted); display: block; }
+  #drop .formats { margin-top: 10px; font-size: 13px; color: var(--muted); }
   #drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  #toast { margin-top: 10px; color: var(--err); font-size: 14px; }
 
-  .toolbar { display: flex; justify-content: space-between; align-items: center; margin: 24px 0 12px; gap: 12px; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; margin: 24px 0 12px; gap: 12px; flex-wrap: wrap; }
   .toolbar h2 { font-size: 16px; margin: 0; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 
-  button {
+  button, select {
     font: inherit; font-size: 14px; border-radius: 8px; padding: 6px 12px; cursor: pointer;
     border: 1px solid var(--border); background: var(--panel); color: var(--text);
   }
-  button:hover { border-color: var(--accent-text); color: var(--accent-text); }
+  select { padding-right: 8px; max-width: 100%; }
+  button:hover, select:hover { border-color: var(--accent-text); color: var(--accent-text); }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   button.primary:hover { background: #9a0a2c; border-color: #9a0a2c; color: var(--on-accent); }
   button:disabled { opacity: .5; cursor: default; }
+  label.inline { font-size: 14px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
 
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 14px; overflow: hidden; }
-  .card-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; flex-wrap: wrap; }
+  .card-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px 4px; flex-wrap: wrap; }
   .card-head .name { font-weight: 600; flex: 1; min-width: 160px; word-break: break-all; }
+  .badge { font-size: 12px; background: var(--badge); border-radius: 99px; padding: 1px 8px; color: var(--muted); }
+  .card-controls { display: flex; align-items: center; gap: 8px; padding: 4px 14px 10px; flex-wrap: wrap; }
+  .card-controls .spacer { flex: 1; }
   .status { font-size: 13px; color: var(--muted); }
   .status.ok { color: var(--ok); }
   .status.err { color: var(--err); }
-  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .notes { font-size: 13px; color: var(--muted); padding: 0 14px 8px; margin: 0; }
 
   .tabs { display: flex; gap: 2px; padding: 0 14px; border-bottom: 1px solid var(--border); }
   .tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 10px; color: var(--muted); }
@@ -66,72 +96,91 @@
   .view { display: none; }
   .view.active { display: block; }
   textarea {
-    width: 100%; height: 360px; border: none; resize: vertical; padding: 14px; margin: 0; display: block;
+    width: 100%; height: 380px; border: none; resize: vertical; padding: 14px; margin: 0; display: block;
     background: var(--code-bg); color: var(--text); font: 13px/1.55 ui-monospace, "Cascadia Code", Consolas, monospace;
   }
   textarea:focus { outline: none; }
-  iframe { width: 100%; height: 360px; border: none; display: block; background: #fffaf0; }
+  iframe { width: 100%; height: 380px; border: none; display: block; background: #fffaf0; }
+  .image-view { padding: 14px; text-align: center; background: var(--code-bg); }
+  .image-view img { max-width: 100%; max-height: 420px; }
   .error-msg { padding: 0 14px 14px; color: var(--err); margin: 0; }
   .spinner {
     width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent-text);
-    border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; vertical-align: -2px;
+    border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; vertical-align: -2px; margin-right: 4px;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
-  footer a { color: inherit; }
   footer { margin-top: 32px; color: var(--muted); font-size: 13px; text-align: center; }
+  footer a { color: inherit; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
   <h1><span>md</span>-converter</h1>
-  <p class="subtitle">Transforme PDF, Word, HTML e texto em Markdown. Tudo acontece no seu navegador.</p>
+  <p class="subtitle">Converta documentos, planilhas e imagens para Markdown, Word, PDF, HTML e mais. Tudo acontece no seu navegador.</p>
+
+  <div id="app-error" role="alert" hidden>
+    <strong>Algo deu errado no conversor.</strong> Se o problema continuar, mande um print desta mensagem:
+    <ul></ul>
+  </div>
 
   <label id="drop">
     <strong>Arraste os arquivos aqui</strong>
-    <small>ou clique para escolher · <span id="formats">PDF, DOCX, HTML, TXT</span></small>
+    <small>ou clique para escolher · ou cole com Ctrl+V</small>
+    <div class="formats">PDF · Word · PowerPoint · Excel · CSV · ODT/ODS/ODP · EPUB · RTF · HTML · TXT · JSON · código · imagens (PNG, JPG, WebP, SVG…)</div>
     <input id="picker" type="file" multiple>
   </label>
+  <div id="toast" role="status" hidden></div>
 
   <div class="toolbar" id="toolbar" hidden>
     <h2 id="count"></h2>
     <div class="actions">
+      <label class="inline">Converter todos para
+        <select id="all-format"><option value="">(escolha)</option></select>
+      </label>
       <button id="clear">Limpar</button>
       <button id="zip" class="primary">Baixar todos (.zip)</button>
     </div>
   </div>
   <section id="results" aria-live="polite"></section>
 
-  <footer>Seus arquivos não são enviados para nenhum servidor: a conversão é feita no seu navegador. · <a href="https://github.com/Cesar-AugustoC/md-converter">código no GitHub</a></footer>
+  <footer>
+    Seus arquivos não são enviados para nenhum servidor: a conversão é feita no seu navegador.
+    · <a href="https://github.com/Cesar-AugustoC/md-converter">código no GitHub</a>
+    · <span id="version">v2.0</span>
+  </footer>
 </main>
 
 <template id="card-tpl">
   <article class="card">
     <div class="card-head">
       <span class="name"></span>
-      <span class="status"><span class="spinner"></span> convertendo…</span>
-      <div class="actions" hidden>
-        <button data-act="copy">Copiar</button>
-        <button data-act="download" class="primary">Baixar .md</button>
-        <button data-act="remove" aria-label="Remover">✕</button>
-      </div>
+      <span class="badge" hidden></span>
+      <span class="status"><span class="spinner"></span><span class="status-text">lendo…</span></span>
     </div>
+    <div class="card-controls" hidden>
+      <label class="inline">Converter para <select class="format"></select></label>
+      <button data-act="download" class="primary">Baixar</button>
+      <span class="spacer"></span>
+      <button data-act="copy">Copiar Markdown</button>
+      <button data-act="remove" aria-label="Remover">✕</button>
+    </div>
+    <p class="notes" hidden></p>
     <div class="body" hidden>
       <div class="tabs" role="tablist">
-        <button role="tab" aria-selected="true" data-tab="preview">Visualizar</button>
-        <button role="tab" aria-selected="false" data-tab="source">Markdown</button>
+        <button role="tab" data-tab="image" hidden>Imagem</button>
+        <button role="tab" data-tab="preview">Visualizar</button>
+        <button role="tab" data-tab="source">Markdown</button>
       </div>
-      <div class="view active" data-view="preview"><iframe sandbox title="Visualização"></iframe></div>
+      <div class="view image-view" data-view="image"><img alt="Prévia da imagem"></div>
+      <div class="view" data-view="preview"><iframe sandbox title="Visualização"></iframe></div>
       <div class="view" data-view="source"><textarea spellcheck="false" aria-label="Markdown (editável)"></textarea></div>
     </div>
     <p class="error-msg" hidden></p>
   </article>
 </template>
 
-<script src="vendor/mammoth.browser.min.js"></script>
-<script src="vendor/turndown.js"></script>
-<script src="vendor/turndown-plugin-gfm.js"></script>
-<script src="vendor/marked.umd.js"></script>
-<script type="module" src="js/app.js"></script>
+<script nomodule>window.showAppError("Este navegador é antigo demais para o conversor. Use uma versão recente do Edge, Chrome, Firefox ou Safari.");</script>
+<script type="module" src="js/app.js" onerror="window.showAppError('Não foi possível carregar o arquivo js/app.js. Atualize a página (Ctrl+F5).')"></script>
 </body>
 </html>

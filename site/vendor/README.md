@@ -8,3 +8,11 @@ para o site funcionar sem depender de CDN:
 | `turndown.js` | turndown | 7.2.5 | MIT |
 | `turndown-plugin-gfm.js` | turndown-plugin-gfm | 1.0.2 | MIT |
 | `marked.umd.js` | marked | 18.4.1 | MIT |
+| `jszip.min.js` | jszip | 3.10.2 | MIT (ou GPLv3) |
+| `docx.iife.js` | docx (`dist/index.iife.js`) | 9.16.2 | MIT |
+| `pdfmake.min.js`, `vfs_fonts.js` | pdfmake | 0.3.16 | MIT (fontes Roboto: Apache-2.0) |
+| `ocr/tesseract.min.js`, `ocr/worker.min.js` | tesseract.js | 7.0.0 | Apache-2.0 |
+| `ocr/core/*` | tesseract.js-core (variantes `*-lstm.wasm.js`) | 7.0.0 | Apache-2.0 |
+| `ocr/lang/por.traineddata.gz`, `eng.traineddata.gz` | @tesseract.js-data/por e /eng (`4.0.0_best_int`) | 1.0.0 | Apache-2.0 |
+
+O OCR (~16 MB) só é baixado pelo navegador na primeira vez que alguém converte uma imagem ou um PDF escaneado.
