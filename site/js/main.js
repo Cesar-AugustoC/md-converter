@@ -43,17 +43,54 @@ function iconNode(tool, cls = "icon") {
 /* Início ----------------------------------------------------------------------------------------- */
 
 let filter = "todas";
+const norm = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function matches(t, q) {
+  if (!q) return true;
+  const hay = norm(`${t.title} ${t.desc} ${t.id} ${t.accept || ""} ${CATEGORIES.find((c) => c.id === t.cat)?.label || ""}`);
+  return norm(q).split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
 function renderHome() {
+  const q = $("#search").value.trim();
+  const found = TOOLS.filter((t) => matches(t, q));
   const chips = $("#chips");
   chips.replaceChildren(...[{ id: "todas", label: "Todas" }, ...CATEGORIES].map((c) => {
-    const b = el("button", { className: "chip", type: "button", textContent: c.label });
+    const n = c.id === "todas" ? found.length : found.filter((t) => t.cat === c.id).length;
+    const b = el("button", { className: "chip", type: "button" }, c.label + " ", el("small", { textContent: String(n) }));
     b.setAttribute("aria-pressed", String(filter === c.id));
     b.onclick = () => { filter = c.id; renderHome(); };
     return b;
   }));
-  $("#tool-grid").replaceChildren(...TOOLS.filter((t) => filter === "todas" || t.cat === filter).map((t) =>
-    el("a", { className: "tool-card", href: `#/${t.id}` }, iconNode(t), el("h3", { textContent: t.title }), el("p", { textContent: t.desc }))));
+  const list = found.filter((t) => filter === "todas" || t.cat === filter);
+  $("#tool-grid").replaceChildren(...list.map((t) =>
+    el("a", { className: "tool-card", href: `#/${t.id}` }, iconNode(t), el("span", { className: "cmd", textContent: `$ ${t.id}` }),
+      el("h3", { textContent: t.title }), el("p", { textContent: t.desc }))));
+  $("#no-tools").hidden = list.length > 0;
 }
+$("#search").addEventListener("input", () => renderHome());
+$("#search").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { const first = $("#tool-grid a"); if (first) location.hash = first.getAttribute("href"); }
+});
+
+/* Registro (log) de terminal enquanto processa --------------------------------------------- */
+
+const log = {
+  start(title) {
+    $("#busy-title").textContent = title;
+    $("#busy-log").replaceChildren();
+    this.lastKey = null;
+  },
+  line(msg) {
+    if (!msg) return;
+    const box = $("#busy-log");
+    const key = msg.replace(/\d+%?/g, "#");
+    const prev = box.lastElementChild;
+    if (prev && key === this.lastKey) { prev.querySelector(".t").textContent = msg; return; } // só o número mudou: atualiza a linha
+    if (prev) { prev.querySelector(".big-spinner")?.remove(); prev.prepend(el("span", { className: "ok", textContent: "✓ " })); }
+    this.lastKey = key;
+    box.append(el("div", {}, el("span", { className: "big-spinner" }), el("span", { className: "t", textContent: msg })));
+    box.scrollTop = box.scrollHeight;
+  },
+};
 
 /* Estado da ferramenta aberta ------------------------------------------------------------------- */
 
@@ -94,12 +131,14 @@ function openTool(tool) {
   document.title = `${tool.title} · md-converter`;
   $("#tool-icon").replaceWith(Object.assign(iconNode(tool, "icon big"), { id: "tool-icon" }));
   $("#tool-title").textContent = tool.title;
+  $("#tool-path").textContent = `~/ferramentas/${tool.id}`;
   $("#tool-desc").textContent = tool.desc;
   const kind = kindLabel(tool.accept);
   $("#pick-btn").textContent = tool.multiple
     ? `Selecionar ${kind === "PDF" ? "arquivos PDF" : kind || "arquivos"}`
     : `Selecionar ${kind === "PDF" ? "arquivo PDF" : "arquivo"}`;
-  $("#pick-hint").textContent = `ou arraste ${tool.multiple ? "os arquivos" : "o arquivo"} para cá · aceita ${acceptLabel(tool.accept)}`;
+  $("#pick-hint").textContent = `ou arraste ${tool.multiple ? "os arquivos" : "o arquivo"} para cá`;
+  $("#pick-accepts").textContent = `aceita: ${acceptLabel(tool.accept).toLowerCase()}`;
   const picker = $("#tool-picker");
   picker.accept = tool.accept; picker.multiple = !!tool.multiple; picker.value = "";
   for (const o of tool.options || []) state.opts[o.id] = o.default;
@@ -140,10 +179,10 @@ async function addFiles(list) {
   if (!tool.multiple) { resetFilesOnly(); files = files.slice(0, 1); }
 
   stage("busy");
-  $("#busy-title").textContent = "Abrindo os arquivos…";
+  log.start("abrindo arquivos…");
   try {
     for (const file of files) {
-      $("#busy-msg").textContent = file.name;
+      log.line(`abrindo ${file.name}`);
       state.files.push(await prepare(file));
     }
   } catch (err) {
@@ -246,7 +285,7 @@ function applyRotation(box, deg) {
 
 function renderWork() {
   const tool = state.tool;
-  $("#side-title").textContent = tool.title;
+  $("#side-title").textContent = `--${tool.id}`;
   $("#run-btn").textContent = `${tool.action} →`;
   const hint = $("#board-hint");
   hint.textContent = tool.hint || ""; hint.hidden = !tool.hint;
@@ -376,6 +415,8 @@ const clearMarks = () => document.querySelectorAll(".drop-before, .drop-after").
 
 function updateCount() {
   const tool = state.tool, c = $("#sel-count");
+  const pages = state.files.reduce((n, f) => n + (f.pageCount || 0), 0);
+  $("#board-count").textContent = `${state.files.length} arquivo(s)${pages ? ` · ${pages} pág.` : ""}`;
   let text = "";
   if (tool.workspace === "pages") {
     const visible = state.pages.filter((p) => !p.deleted);
@@ -482,14 +523,14 @@ function refreshVisibility() {
 async function run() {
   const tool = state.tool;
   stage("busy");
-  $("#busy-title").textContent = `${tool.action.replace(/ PDF$/, "")}…`;
-  $("#busy-msg").textContent = "";
+  log.start(`$ ${tool.id}`);
+  log.line("preparando…");
   const sources = new Map(state.files.map((f, i) => [f.id, i]));
   const ctx = {
     files: state.files,
     pages: state.pages.map((p) => ({ ...p, source: sources.get(p.fileId) })),
     opts: { ...state.opts },
-    progress: (msg) => { $("#busy-msg").textContent = msg; },
+    progress: (msg) => log.line(msg),
   };
   try {
     const result = await tool.run(ctx);
@@ -508,6 +549,7 @@ function showResult(result) {
   stage("done");
   const isZip = /\.zip$/.test(result.filename);
   $("#done-title").textContent = isZip ? "Pronto! Seus arquivos estão prontos." : "Pronto! Seu arquivo está pronto.";
+  document.title = `✓ ${tool.title} · md-converter`;
   $("#done-info").textContent = [result.filename, formatSize(result.blob.size), result.info].filter(Boolean).join(" · ");
   const dl = $("#done-download");
   dl.href = url; dl.download = result.filename;
@@ -546,7 +588,7 @@ function route() {
     resetTool();
     state.tool = tool;
     document.title = `${tool.title} · md-converter`;
-    $("#conv-icon").replaceWith(Object.assign(iconNode(tool, "icon big"), { id: "conv-icon", style: "margin: 0 auto 12px" }));
+    $("#conv-icon").replaceWith(Object.assign(iconNode(tool, "icon big"), { id: "conv-icon" }));
   } else {
     openTool(tool);
   }
