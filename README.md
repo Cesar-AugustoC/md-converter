@@ -31,7 +31,9 @@ Cada página vira um slide editável, do tamanho da página (se o PDF misturar t
 - **Fundo**: cores, faixas, caixas atrás de títulos e linhas de tabela ficam como fundo do slide, no lugar e sem atrapalhar a edição.
 - **PDF escaneado**: a página entra como uma imagem só (para tirar o texto, use o OCR).
 
-Limites: fórmulas matemáticas saem bagunçadas, e a cor de cada palavra em código colorido (realce de sintaxe) se perde.
+Código colorido (realce de sintaxe) mantém a cor de cada palavra, tanto aqui quanto no PDF para Word e no PDF para Excel: a cor de cada letra é medida na própria página.
+
+Limite: fórmulas matemáticas saem bagunçadas.
 
 ### PDF para Excel "fiel"
 

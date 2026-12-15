@@ -74,22 +74,106 @@ function segmentBox(seg, line) {
 
 /** Uma linha de texto em "runs" com fonte, tamanho, negrito e itálico. */
 function lineRuns(seg) {
-  const runs = [];
+  // cada trecho guarda também onde fica cada letra (xs[i] = [início, fim]), para achar depois a
+  // cor de cada palavra: num código colorido, a linha toda tem a mesma fonte, mas cores diferentes
+  const raw = [];
   let end = null;
   for (const it of seg.items) {
     if (!it.str) continue;
     const gap = end === null ? 0 : it.x - end;
-    const prev = runs[runs.length - 1];
-    if (prev && gap > it.size * 0.18 && !/\s$/.test(prev.text) && !/^\s/.test(it.str)) prev.text += " ";
+    const prev = raw[raw.length - 1];
+    if (prev && gap > it.size * 0.18 && !/\s$/.test(prev.text) && !/^\s/.test(it.str)) { prev.text += " "; prev.xs.push([end, it.x]); }
     const style = { family: it.family || "", size: Math.round(it.size * 2) / 2, bold: it.bold, italic: it.italic };
-    if (prev && prev.family === style.family && prev.size === style.size && prev.bold === style.bold && prev.italic === style.italic) { prev.text += it.str; prev.x1 = it.x + it.width; }
-    else runs.push({ text: it.str, ...style, x0: it.x, x1: it.x + it.width });
+    const chars = Array.from(it.str), w = it.width / chars.length, xs = [];
+    chars.forEach((ch, k) => { for (let u = 0; u < ch.length; u++) xs.push([it.x + w * k, it.x + w * (k + 1)]); });
+    if (prev && prev.family === style.family && prev.size === style.size && prev.bold === style.bold && prev.italic === style.italic) { prev.text += it.str; prev.xs.push(...xs); prev.x1 = it.x + it.width; }
+    else raw.push({ text: it.str, xs, ...style, x0: it.x, x1: it.x + it.width });
     end = it.x + it.width;
   }
-  // marcadores de lista em fontes de símbolos (Symbol/Wingdings) usam letras "privadas": troca por •
-  for (const r of runs) r.text = r.text.replace(/\s+/g, " ").replace(/[\uf0b7\uf06c\uf0a7\uf0d8\uf0fc\uf076\uf06e\uf0a8]/g, "•");
-  if (runs.length) { runs[0].text = runs[0].text.trimStart(); runs[runs.length - 1].text = runs[runs.length - 1].text.trimEnd(); }
+  // espaços repetidos viram um só; marcadores de lista em fontes de símbolos (Symbol/Wingdings) usam
+  // letras "privadas": troca por •
+  const runs = raw.map((r) => {
+    let text = "", xs = [];
+    for (let i = 0; i < r.text.length; i++) {
+      const sp = /\s/.test(r.text[i]);
+      if (sp && /\s$/.test(text)) continue;
+      text += sp ? " " : r.text[i]; xs.push(r.xs[i]);
+    }
+    return { ...r, text: text.replace(/[\uf0b7\uf06c\uf0a7\uf0d8\uf0fc\uf076\uf06e\uf0a8]/g, "•"), xs };
+  });
+  if (runs.length) {
+    const a = runs[0], z = runs[runs.length - 1];
+    while (a.text.startsWith(" ")) { a.text = a.text.slice(1); a.xs.shift(); }
+    while (z.text.endsWith(" ")) { z.text = z.text.slice(0, -1); z.xs.pop(); }
+  }
   return runs.filter((r) => r.text);
+}
+
+const MONO_RE = /mono|courier|consol|menlo|inconsolata|code/i;
+
+/**
+ * Divide um trecho onde a cor do texto muda (realce de sintaxe em código, uma palavra destacada no
+ * meio da frase). A cor de cada letra é medida na página renderizada: os pixels mais "fortes" de
+ * cada letra (o miolo, sem a borda suavizada). Em letra monoespaçada a posição de cada letra é
+ * exata; nas outras é estimada, então a cor é decidida por palavra inteira.
+ */
+function splitByColor(ctx, scale, run, lb, bg, fallback) {
+  const xs = run.xs;
+  if (!xs || xs.length !== run.text.length || run.text.length < 2) return null;
+  const X0 = Math.max(0, Math.floor(run.x0 * scale)), Y0 = Math.max(0, Math.floor(lb.top * scale));
+  const W = Math.min(ctx.canvas.width - X0, Math.ceil((run.x1 - run.x0) * scale) + 1);
+  const H = Math.min(ctx.canvas.height - Y0, Math.ceil((lb.baseline + lb.size * 0.2 - lb.top) * scale));
+  if (W < 2 || H < 2) return null;
+  const { data } = ctx.getImageData(X0, Y0, W, H);
+  const inkOf = (a, b) => {
+    const w = b - a, from = Math.max(0, Math.floor((a + w * 0.12) * scale) - X0), to = Math.min(W, Math.ceil((b - w * 0.12) * scale) - X0);
+    const px = [];
+    let max = 0;
+    for (let y = 0; y < H; y++) for (let x = from; x < to; x++) {
+      const i = (y * W + x) * 4, c = [data[i], data[i + 1], data[i + 2]], d = dist(c, bg);
+      if (d > 60) { px.push([c, d]); if (d > max) max = d; }
+    }
+    if (max < 90) return null;
+    const core = px.filter((p) => p[1] >= max * 0.85);
+    return [0, 1, 2].map((k) => core.reduce((s, p) => s + p[0][k], 0) / core.length);
+  };
+  const mono = MONO_RE.test(run.family);
+  // um cinza mais claro que a cor do trecho pode ser só a borda suavizada de um traço fino (um
+  // hífen) ou uma posição estimada que caiu no vão entre letras: só vale em letras de código
+  const neutral = (c) => Math.max(...c) - Math.min(...c) < 30;
+  const faint = (c, text) => neutral(c) && neutral(fallback.rgb) && lum(c) > lum(fallback.rgb) && (!mono || !/[\p{L}\p{N}]/u.test(text));
+  // unidades: letras (monoespaçada) ou palavras (as outras)
+  const units = [];
+  if (mono) for (let i = 0; i < run.text.length; i++) units.push([i, i + 1]);
+  else run.text.replace(/\S+|\s+/g, (m, i) => { units.push([i, i + m.length]); return m; });
+  const colors = units.map(([i, j]) => {
+    if (!run.text.slice(i, j).trim()) return null;
+    if (mono) { const c = inkOf(xs[i][0], xs[i][1]); return c && faint(c, run.text[i]) ? fallback.rgb : c; }
+    // palavra: a cor que mais aparece entre as letras
+    const seen = [];
+    for (let k = i; k < j; k++) {
+      const c = inkOf(xs[k][0], xs[k][1]);
+      if (!c) continue;
+      const g = seen.find((s) => dist(s.c, c) < 45);
+      if (g) g.n++; else seen.push({ c, n: 1 });
+    }
+    const top = seen.sort((a, b) => b.n - a.n)[0]?.c || null;
+    return top && faint(top, "") ? fallback.rgb : top;
+  });
+  // espaços e sinais sem tinta ficam com a cor do vizinho
+  const groups = [];
+  units.forEach(([i, j], k) => {
+    const c = colors[k], g = groups[groups.length - 1];
+    if (!g) { groups.push({ i, j, c }); return; }
+    if (!c || (g.c && dist(c, g.c) < 45)) { g.j = j; return; }
+    if (!g.c) { g.c = c; g.j = j; return; }
+    groups.push({ i, j, c });
+  });
+  if (groups.length < 2) return null;
+  return groups.map((g) => {
+    const near = g.c && dist(g.c, fallback.rgb) < 60;
+    return { ...run, text: run.text.slice(g.i, g.j), x0: xs[g.i][0], x1: xs[g.j - 1][1], color: !g.c || near ? fallback.hex : hex(g.c) };
+  });
 }
 
 /** Linhas da tabela têm um traço ou mudança de fundo entre elas? (tabela "desenhada") */
@@ -190,14 +274,28 @@ function buildBlocks(lines, ctx, scale) {
     b.color = hex(colors.ink);
     b.fill = lum(colors.bg) > 0.94 ? null : hex(colors.bg);
     // cor de cada trecho (uma palavra em vermelho no meio do parágrafo, por exemplo)
-    b.lines.forEach((runs, k) => {
+    b.lines = b.lines.map((runs, k) => {
       const lb = b.lineBoxes[k];
+      const out = [];
       for (const r of runs) {
-        if (runs.length === 1 && b.lines.length === 1) { r.color = b.color; continue; }
-        const c = sampleColors(ctx, scale, { x0: r.x0, x1: Math.max(r.x0 + 1, r.x1), top: lb.top, bottom: lb.baseline + lb.size * 0.05 });
-        r.color = dist(c.bg, colors.bg) < 60 ? hex(c.ink) : b.color;
+        const c = runs.length === 1 && b.lines.length === 1 ? colors
+          : sampleColors(ctx, scale, { x0: r.x0, x1: Math.max(r.x0 + 1, r.x1), top: lb.top, bottom: lb.baseline + lb.size * 0.05 });
+        const plain = dist(c.bg, colors.bg) < 60;
+        r.color = plain ? hex(c.ink) : b.color;
+        const parts = plain ? splitByColor(ctx, scale, r, lb, c.bg, { rgb: c.ink, hex: r.color }) : null;
+        out.push(...(parts || [r]));
       }
+      for (const r of out) delete r.xs;
+      return out;
     });
+    // tons quase iguais (a mesma cor medida em letras diferentes) viram a mesma cor
+    const palette = [];
+    for (const r of b.lines.flat()) {
+      if (!r.color) continue;
+      const rgb = [0, 2, 4].map((i) => parseInt(r.color.slice(i, i + 2), 16));
+      const same = palette.find((p) => dist(p.rgb, rgb) < 24);
+      if (same) r.color = same.hex; else palette.push({ rgb, hex: r.color });
+    }
     b.text = b.lines.map((l) => l.map((r) => r.text).join("")).join("\n");
   }
   return blocks;
@@ -388,7 +486,7 @@ export const LIST_START = /^([•◦▪▫●○■□►▸‣⁃–—·*\-]|\
 export function flowParagraphs(block) {
   const copy = (line) => line.map((r) => ({ ...r }));
   // código (letra monoespaçada) mantém as quebras de linha originais
-  const mono = block.lines.flat().some((r) => /mono|courier|consol|menlo|inconsolata|code/i.test(r.family));
+  const mono = block.lines.flat().some((r) => MONO_RE.test(r.family));
   if (block.table || mono || block.lines.length < 2) return block.lines.map((l, i) => ({ runs: copy(l), from: i, to: i }));
   const width = (i) => block.lineBoxes[i].x1 - block.lineBoxes[i].x0;
   const full = Math.max(...block.lineBoxes.map((b) => b.x1 - b.x0));
