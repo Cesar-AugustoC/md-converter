@@ -233,6 +233,31 @@ export async function addWatermark(buffer, opts, { onProgress = () => {} } = {})
   return save(doc);
 }
 
+/* Assinar ---------------------------------------------------------------------------------------- */
+
+/**
+ * Cola imagens (assinaturas, textos, datas) nas páginas.
+ * items: [{ page: índice, x, y, w: frações da página como ela aparece (origem no canto de cima à esquerda),
+ *           aspect: altura/largura da imagem, png: Uint8Array }]
+ */
+export async function signPdf(buffer, items, { onProgress = () => {} } = {}) {
+  const { degrees } = await getPdfLib();
+  const doc = await openPdfLib(buffer);
+  const pages = doc.getPages();
+  const embedded = new Map();
+  for (const [i, it] of items.entries()) {
+    onProgress(`assinando: item ${i + 1} de ${items.length}…`);
+    const page = pages[it.page];
+    if (!page) continue;
+    if (!embedded.has(it.png)) embedded.set(it.png, await doc.embedPng(it.png));
+    const { visual, map, rot } = placer(page);
+    const width = it.w * visual.width, height = width * it.aspect;
+    const vx = it.x * visual.width, vy = visual.height - it.y * visual.height - height;
+    page.drawImage(embedded.get(it.png), { ...map(vx, vy), width, height, rotate: degrees(rot) });
+  }
+  return save(doc);
+}
+
 /* Imagens -> PDF ---------------------------------------------------------------------------------- */
 
 const PAGE_SIZES = { a4: [595.28, 841.89], carta: [612, 792] };

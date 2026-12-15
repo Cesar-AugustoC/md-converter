@@ -26,6 +26,7 @@ const SVG = {
   rotate: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   number: '<path d="M4 9h16"/><path d="M4 15h16"/><path d="M10 3 8 21"/><path d="m16 3-2 18"/>',
   stamp: '<path d="M12 2.7 6.3 8.4a8 8 0 1 0 11.4 0z"/>',
+  sign: '<path d="M3 17c3-1 4-9 6-9s1 8 3 8 2-4 4-4 1 3 5 3"/><path d="M3 21h18"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
   resize: '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/>',
   convert: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
@@ -94,13 +95,13 @@ const log = {
 
 /* Estado da ferramenta aberta ------------------------------------------------------------------- */
 
-const state = { tool: null, files: [], pages: [], opts: {}, result: null, handoff: null };
+const state = { tool: null, files: [], pages: [], opts: {}, result: null, handoff: null, sign: null };
 
 function resetTool() {
   for (const f of state.files) f.pdf?.destroy();
   if (state.result?.url) URL.revokeObjectURL(state.result.url);
   thumbCache.clear(); thumbQueue.length = 0;
-  Object.assign(state, { files: [], pages: [], opts: {}, result: null });
+  Object.assign(state, { files: [], pages: [], opts: {}, result: null, sign: null });
 }
 
 function stage(name) {
@@ -199,7 +200,7 @@ async function addFiles(list) {
 function resetFilesOnly() {
   for (const f of state.files) f.pdf?.destroy();
   thumbCache.clear();
-  state.files = []; state.pages = [];
+  state.files = []; state.pages = []; state.sign = null;
 }
 
 async function prepare(file) {
@@ -290,8 +291,17 @@ function renderWork() {
   const hint = $("#board-hint");
   hint.textContent = tool.hint || ""; hint.hidden = !tool.hint;
   $("#tool-note").textContent = tool.note || ""; $("#tool-note").hidden = !tool.note;
+  if (tool.workspace === "sign") return renderSignWork();
   renderTiles();
   renderOptions();
+  updateCount();
+}
+
+/** Assinar PDF: a página grande, com as assinaturas por cima (ver sign.js). */
+async function renderSignWork() {
+  const { createSignState, renderSign } = await import("./sign.js");
+  state.sign ??= createSignState();
+  renderSign({ board: $("#tiles"), side: $("#options"), file: state.files[0], st: state.sign, onChange: updateCount });
   updateCount();
 }
 
@@ -418,6 +428,14 @@ function updateCount() {
   const pages = state.files.reduce((n, f) => n + (f.pageCount || 0), 0);
   $("#board-count").textContent = `${state.files.length} arquivo(s)${pages ? ` · ${pages} pág.` : ""}`;
   let text = "";
+  if (tool.workspace === "sign") {
+    const n = state.sign?.items.length || 0;
+    const btn = $("#run-btn");
+    btn.disabled = !n;
+    btn.title = n ? "" : "Coloque a assinatura em alguma página primeiro.";
+    c.textContent = ""; c.hidden = true;
+    return;
+  }
   if (tool.workspace === "pages") {
     const visible = state.pages.filter((p) => !p.deleted);
     const sel = visible.filter((p) => p.selected).length;
@@ -530,6 +548,7 @@ async function run() {
     files: state.files,
     pages: state.pages.map((p) => ({ ...p, source: sources.get(p.fileId) })),
     opts: { ...state.opts },
+    sign: state.sign,
     progress: (msg) => log.line(msg),
   };
   try {

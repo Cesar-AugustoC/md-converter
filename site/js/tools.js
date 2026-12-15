@@ -1,7 +1,7 @@
 // Catálogo das ferramentas: o que cada uma aceita, que opções mostra e o que faz.
 
 import { ensureText, pdfToExcelLayout, pdfToPptxLayout, pdfToWordLayout, produce, readFile } from "./formats.js";
-import { addPageNumbers, addWatermark, assemble, imagesToPdfDoc, parseRanges, rasterizePdf } from "./pdftools.js";
+import { addPageNumbers, addWatermark, assemble, imagesToPdfDoc, parseRanges, rasterizePdf, signPdf } from "./pdftools.js";
 import { imagePages, loadImage } from "./readers/image.js";
 import { canEncode, canvasToBlob } from "./writers/image.js";
 import { makeZip } from "./zip.js";
@@ -419,6 +419,18 @@ export const TOOLS = [
       const f = ctx.files[0];
       const blob = await addWatermark(f.buffer, ctx.opts, { onProgress: ctx.progress });
       return { blob, filename: `${baseName(f.file.name)}-marca-dagua.pdf` };
+    },
+  },
+
+  {
+    id: "assinar-pdf", cat: "editar", icon: "sign", title: "Assinar PDF",
+    desc: "Desenhe, digite ou envie a foto da sua assinatura e coloque onde quiser no PDF.",
+    accept: PDF, workspace: "sign", action: "Assinar PDF",
+    hint: "Crie a assinatura nas opções e toque na página para colocá-la. Arraste para mover e puxe o quadradinho do canto para mudar o tamanho.",
+    async run(ctx) {
+      const f = ctx.files[0];
+      const blob = await signPdf(f.buffer, ctx.sign.items, { onProgress: ctx.progress });
+      return { blob, filename: `${baseName(f.file.name)}-assinado.pdf` };
     },
   },
 

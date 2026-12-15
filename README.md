@@ -16,11 +16,18 @@ Não precisa instalar nada. A conversão acontece no seu navegador, e os arquivo
 | Otimizar | Comprimir PDF (leve, recomendada, máxima, ou páginas como imagem), OCR de PDF escaneado e fotos |
 | Converter para PDF | Word, PowerPoint, Excel, JPG/imagens, HTML e Markdown para PDF |
 | Converter de PDF | PDF para Word, PowerPoint e Excel (a página inteira, no layout original), JPG/PNG e texto |
-| Editar PDF | Girar, Numerar páginas, Marca d'água |
+| Editar PDF | Girar, Numerar páginas, Marca d'água, Assinar PDF |
 | Markdown e texto | Qualquer arquivo para Markdown, Markdown para Word/HTML/PDF, Conversor universal (qualquer formato, com prévia e edição) |
 | Imagens | Converter (JPG/PNG/WebP), Comprimir, Redimensionar |
 
 Cada ferramenta segue o mesmo fluxo: escolher ou arrastar os arquivos → ver as miniaturas e ajustar as opções → baixar. Na tela final dá para **continuar com o arquivo gerado** em outra ferramenta (por exemplo, juntar e depois comprimir), sem baixar e enviar de novo.
+
+### Assinar PDF
+
+- A assinatura pode ser **desenhada** (com o dedo ou o mouse), **digitada** (em três letras de assinatura) ou vir de uma **foto** da assinatura no papel. Na foto, o fundo é tirado e sobra só o traço, na cor de tinta escolhida (azul, preta ou vinho).
+- Toque na página para colocar a assinatura, arraste para mover e puxe o canto para mudar o tamanho. Também dá para pôr texto (nome, CPF) e a data de hoje, e repetir um item em todas as páginas.
+- É uma assinatura visual (uma imagem colada no PDF), não uma assinatura digital com certificado.
+- Letras de assinatura: Dancing Script, Great Vibes e Caveat, com a licença SIL Open Font License.
 
 ### PDF para PowerPoint
 
