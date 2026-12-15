@@ -110,24 +110,15 @@ export function parseRanges(text, total) {
 
 /* Comprimir -------------------------------------------------------------------------------------- */
 
-const LEVELS = {
-  baixa: null, // só reorganiza a estrutura do arquivo: não perde qualidade
-  recomendada: { scale: 1.6, quality: 0.72 },
-  extrema: { scale: 1.1, quality: 0.5 },
-};
-
 /**
- * "baixa": regrava o PDF compactando a estrutura (texto continua selecionável).
- * "recomendada"/"extrema": transforma cada página em imagem JPG (o texto deixa de ser selecionável).
+ * Último recurso: transforma cada página numa imagem JPG (o texto deixa de ser selecionável).
+ * A compressão normal (só as imagens de dentro do PDF) fica em pdfcompress.js.
  */
-export async function compressPdf(buffer, level, { onProgress = () => {} } = {}) {
+const RASTER = { scale: 1.3, quality: 0.6 };
+
+export async function rasterizePdf(buffer, { onProgress = () => {} } = {}) {
   const { PDFDocument } = await getPdfLib();
-  if (!LEVELS[level]) {
-    onProgress("compactando…");
-    const doc = await openPdfLib(buffer);
-    return save(doc);
-  }
-  const { scale, quality } = LEVELS[level];
+  const { scale, quality } = RASTER;
   const pdf = await openPdfjs(buffer);
   const out = await PDFDocument.create();
   try {

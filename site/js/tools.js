@@ -1,7 +1,7 @@
 // Catálogo das ferramentas: o que cada uma aceita, que opções mostra e o que faz.
 
 import { ensureText, produce, readFile } from "./formats.js";
-import { addPageNumbers, addWatermark, assemble, compressPdf, imagesToPdfDoc, parseRanges } from "./pdftools.js";
+import { addPageNumbers, addWatermark, assemble, imagesToPdfDoc, parseRanges, rasterizePdf } from "./pdftools.js";
 import { loadImage } from "./readers/image.js";
 import { canvasToBlob } from "./writers/image.js";
 import { makeZip } from "./zip.js";
@@ -188,24 +188,34 @@ export const TOOLS = [
     accept: PDF, multiple: true, workspace: "files", action: "Comprimir PDF",
     options: [
       { id: "level", label: "Nível de compressão", type: "radio", default: "recomendada", choices: [
-        ["baixa", "Leve: mantém a qualidade e o texto selecionável"],
-        ["recomendada", "Recomendada: boa qualidade, bem menor"],
-        ["extrema", "Máxima: menor tamanho, qualidade mais baixa"]] },
+        ["baixa", "Leve: imagens em alta resolução (220 DPI), quase sem perda"],
+        ["recomendada", "Recomendada: imagens em 150 DPI, ótimas na tela e na impressão comum"],
+        ["extrema", "Máxima: imagens em 96 DPI, o menor arquivo que ainda lê bem"],
+        ["paginas", "Último recurso: cada página vira uma imagem (o texto deixa de ser selecionável)"]] },
     ],
-    note: "Nas compressões recomendada e máxima, cada página vira uma imagem: o texto deixa de ser selecionável.",
+    note: "O texto, as fontes e os desenhos ficam intactos (dá para selecionar e pesquisar): só as imagens de dentro do PDF são reduzidas, e cópias repetidas são removidas.",
     async run(ctx) {
+      const { compressPdfSmart } = await import("./pdfcompress.js");
       const results = [];
-      let before = 0, after = 0;
+      let before = 0, after = 0, optimized = 0, duplicates = 0;
       for (const [i, f] of ctx.files.entries()) {
         const tag = ctx.files.length > 1 ? `(${i + 1}/${ctx.files.length}) ` : "";
-        let blob = await compressPdf(f.buffer, ctx.opts.level, { onProgress: (m) => ctx.progress(tag + m) });
+        const onProgress = (m) => ctx.progress(tag + m);
+        let blob;
+        if (ctx.opts.level === "paginas") blob = await rasterizePdf(f.buffer, { onProgress });
+        else {
+          const out = await compressPdfSmart(f.buffer, ctx.opts.level, { onProgress });
+          blob = out.blob; optimized += out.stats.optimized; duplicates += out.stats.duplicates;
+        }
         if (blob.size >= f.file.size) blob = new Blob([f.buffer], { type: "application/pdf" }); // não ficou menor: mantém o original
         before += f.file.size; after += blob.size;
         results.push({ blob, filename: `${baseName(f.file.name)}-comprimido.pdf` });
       }
       const saved = Math.round((1 - after / before) * 100);
+      const extra = [optimized && `${optimized} ${optimized === 1 ? "imagem otimizada" : "imagens otimizadas"}`,
+        duplicates && `${duplicates} ${duplicates === 1 ? "cópia repetida removida" : "cópias repetidas removidas"}`].filter(Boolean).join(", ");
       const info = saved > 0
-        ? `${formatSize(before)} → ${formatSize(after)} (${saved}% menor)`
+        ? `${formatSize(before)} → ${formatSize(after)} (${saved}% menor)${extra ? ` · ${extra}` : ""}`
         : "Este PDF já estava bem compactado: não deu para diminuir mais neste nível. Tente um nível mais forte.";
       return { ...(await bundle(results, "pdfs-comprimidos.zip")), info };
     },

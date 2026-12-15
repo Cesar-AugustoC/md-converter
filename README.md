@@ -13,7 +13,7 @@ Não precisa instalar nada. A conversão acontece no seu navegador, e os arquivo
 | Grupo | Ferramentas |
 |---|---|
 | Organizar PDF | Juntar PDF, Dividir PDF (página a página, por intervalos ou a cada N páginas), Remover páginas, Extrair páginas, Organizar PDF (arrastar, girar e apagar páginas, misturando vários PDFs) |
-| Otimizar | Comprimir PDF (leve, recomendada, máxima), OCR de PDF escaneado e fotos |
+| Otimizar | Comprimir PDF (leve, recomendada, máxima, ou páginas como imagem), OCR de PDF escaneado e fotos |
 | Converter para PDF | Word, PowerPoint, Excel, JPG/imagens, HTML e Markdown para PDF |
 | Converter de PDF | PDF para Word e Excel (a página inteira, no layout original), JPG/PNG e texto |
 | Editar PDF | Girar, Numerar páginas, Marca d'água |
@@ -42,6 +42,23 @@ Usa o **próprio LibreOffice, compilado para WebAssembly**, rodando dentro do na
 - Se o navegador não consegue rodar o LibreOffice, a conversão cai no modo "Rápido" (monta o PDF a partir do conteúdo) e avisa.
 
 A ideia veio da análise do ImageMagick: ele também não converte documentos do Office sozinho; o `delegates.xml` dele chama o LibreOffice (`soffice --convert-to pdf`).
+
+### Comprimir PDF sem estragar o texto
+
+Funciona como o Ghostscript e o iLovePDF: só mexe nas **imagens** de dentro do PDF. O texto, as fontes e os desenhos continuam iguais, dá para selecionar e pesquisar.
+
+- **Resolução real**: o compressor lê o conteúdo de cada página para saber o tamanho em que cada imagem aparece e reduz só o que passa da resolução escolhida (220, 150 ou 96 DPI). Uma foto de 4000 px mostrada num quadradinho fica do tamanho do quadradinho.
+- **Foto ou gráfico**: fotos viram JPEG. Gráficos, logos e prints, com poucas cores, continuam sem perda, a não ser que o JPEG fique muito menor.
+- **JPEG que já está leve fica como está**: a qualidade de cada JPEG é estimada pelas tabelas de quantização (o mesmo método do ImageMagick, `coders/jpeg.c`), para não recomprimir à toa.
+- **Limpeza**: imagens repetidas (por exemplo, o logo em cada slide ou um PDF juntado com ele mesmo) viram uma só, objetos sem uso e miniaturas são removidos, e o que estava sem compressão é compactado.
+
+| Arquivo de teste | Original | Recomendada | Ghostscript `/ebook` | Máxima | Ghostscript `/screen` |
+|---|---|---|---|---|---|
+| Slides (39 páginas) | 2,0 MB | 1,1 MB | 1,0 MB | 746 KB | 573 KB |
+| Relatório com fotos | 1,6 MB | 302 KB | 331 KB | 125 KB | 103 KB |
+| Escaneado 300 DPI | 8,4 MB | 413 KB | 347 KB | 125 KB | 135 KB |
+
+Se ainda assim o arquivo ficar grande, a opção **"cada página vira uma imagem"** é o último recurso (o texto deixa de ser selecionável).
 
 ### PDF para Word "fiel"
 
@@ -155,7 +172,7 @@ Um PDF não guarda "títulos" ou "parágrafos", só letras posicionadas na pági
 
 ## Limitações
 
-- **Site**: Word/PowerPoint/Excel para PDF baixam ~73 MB na primeira vez e precisam de um navegador atual com bastante memória (em celulares mais simples, ou em janelas anônimas, cai no modo rápido). Fontes que não vêm no motor são trocadas por parecidas. A compressão recomendada e a máxima transformam as páginas em imagem (o texto deixa de ser selecionável). PDFs protegidos por senha não são abertos.
+- **Site**: Word/PowerPoint/Excel para PDF baixam ~73 MB na primeira vez e precisam de um navegador atual com bastante memória (em celulares mais simples, ou em janelas anônimas, cai no modo rápido). Fontes que não vêm no motor são trocadas por parecidas. A compressão não mexe em imagens CMYK ou com 16 bits por cor (ficam como estão). PDFs protegidos por senha não são abertos.
 - **Versão Python**: PDFs escaneados não são lidos (sem OCR); tabelas e imagens de PDF não são extraídas; layouts com várias colunas podem sair com a ordem misturada.
 
 ## Desenvolvimento
@@ -183,7 +200,8 @@ site/                   # versão online (HTML + JavaScript, publicada no GitHub
 ├── js/readers/pdflayout.js  # análise de layout do PDF (blocos, fontes, cores, figuras)
 ├── js/writers/layoutsheet.js # layout -> Excel com células mescladas, estilos e imagens
 ├── js/writers/layoutdoc.js  # layout -> Word com posições, estilos, tabelas, imagens e fundo
-├── js/pdftools.js      # edição de PDF com pdf-lib: juntar, dividir, girar, comprimir, numerar, marca d'água
+├── js/pdftools.js      # edição de PDF com pdf-lib: juntar, dividir, girar, numerar, marca d'água
+├── js/pdfcompress.js   # compressão: imagens na resolução em que aparecem, duplicatas, limpeza
 ├── js/converter.js     # conversor universal
 ├── js/formats.js       # que entrada vira que saída
 └── vendor/             # bibliotecas de terceiros (veja vendor/README.md)
