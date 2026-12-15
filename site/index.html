@@ -281,6 +281,21 @@
     .side .run-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 2px solid var(--line); }
     #view-tool { padding-bottom: 80px; }
   }
+  /* listas com opções longas ("Word (.docx) · igual ao original") não podem passar da tela */
+  select, input, textarea { max-width: 100%; }
+  label.inline { min-width: 0; max-width: 100%; }
+  .toolbar .actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+  label.inline select { min-width: 0; flex: 1 1 160px; text-overflow: ellipsis; }
+  /* celular e tablet (toque) */
+  @media (pointer: coarse), (max-width: 600px) {
+    /* o iPhone dá zoom na página ao tocar num campo com letra menor que 16 px */
+    input:not([type=radio]):not([type=checkbox]):not([type=range]):not([type=color]), select, textarea { font-size: 16px !important; }
+    /* áreas de toque com pelo menos ~40 px de altura */
+    .crumb { padding: 10px 12px 10px 0; margin-top: 12px; }
+    .logo { display: inline-flex; align-items: center; min-height: 40px; }
+    footer a { display: inline-block; padding: 10px 0; }
+    .opt > label.check, label.radio { min-height: 36px; align-items: center; }
+  }
   @media (max-width: 600px) {
     body { font-size: 15px; }
     main { padding: 0 14px 64px; }

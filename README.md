@@ -186,7 +186,8 @@ Um PDF não guarda "títulos" ou "parágrafos", só letras posicionadas na pági
 
 ## Limitações
 
-- **Site**: Word/PowerPoint/Excel para PDF baixam ~73 MB na primeira vez e precisam de um navegador atual com bastante memória (em celulares mais simples, ou em janelas anônimas, cai no modo rápido). Fontes que não vêm no motor são trocadas por parecidas. A compressão não mexe em imagens CMYK ou com 16 bits por cor (ficam como estão). PDFs protegidos por senha não são abertos.
+- **Site**: Word/PowerPoint/Excel para PDF baixam ~73 MB na primeira vez e precisam de um navegador atual com bastante memória (no celular o padrão é o modo rápido, porque o motor completo pode estourar a memória; em janelas anônimas também cai no modo rápido). Fontes que não vêm no motor são trocadas por parecidas. A compressão não mexe em imagens CMYK ou com 16 bits por cor (ficam como estão). PDFs protegidos por senha não são abertos.
+- **Navegadores**: Chrome, Edge, Firefox e Safari atuais; no iPhone/iPad, iOS 16.4 ou mais novo. No Safari, salvar imagens em WebP não aparece como opção (ele não grava WebP).
 - **Versão Python**: PDFs escaneados não são lidos (sem OCR); tabelas e imagens de PDF não são extraídas; layouts com várias colunas podem sair com a ordem misturada.
 
 ## Desenvolvimento

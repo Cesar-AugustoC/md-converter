@@ -3,7 +3,7 @@
 import { ensureText, pdfToExcelLayout, pdfToPptxLayout, pdfToWordLayout, produce, readFile } from "./formats.js";
 import { addPageNumbers, addWatermark, assemble, imagesToPdfDoc, parseRanges, rasterizePdf } from "./pdftools.js";
 import { loadImage } from "./readers/image.js";
-import { canvasToBlob } from "./writers/image.js";
+import { canEncode, canvasToBlob } from "./writers/image.js";
 import { makeZip } from "./zip.js";
 
 const PDF = ".pdf";
@@ -24,6 +24,9 @@ export const CATEGORIES = [
   { id: "markdown", label: "Markdown e texto" },
   { id: "imagens", label: "Imagens" },
 ];
+
+// celular (ou aparelho com pouca memória): o LibreOffice no navegador pode estourar a memória
+const PHONE = typeof navigator !== "undefined" && (/iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent) || (navigator.deviceMemory || 8) <= 3);
 
 const baseName = (name) => name.replace(/\.[^.]+$/, "") || "arquivo";
 const bytesOf = async (blob) => new Uint8Array(await blob.arrayBuffer());
@@ -64,8 +67,10 @@ function officeTool({ id, icon, title, desc, accept }) {
   return {
     id, cat: "para-pdf", icon, title, desc, accept, multiple: true, workspace: "files", action: "Converter para PDF",
     options: [
-      { id: "engine", label: "Motor", type: "radio", default: "fiel", choices: [
-        ["fiel", "Igual ao original: o próprio LibreOffice, no navegador (baixa ~73 MB na primeira vez)"],
+      { id: "engine", label: "Motor", type: "radio", default: PHONE ? "rapido" : "fiel", choices: [
+        ["fiel", PHONE
+          ? "Igual ao original: o próprio LibreOffice (baixa ~73 MB e usa muita memória: no celular pode fechar a página)"
+          : "Igual ao original: o próprio LibreOffice, no navegador (baixa ~73 MB na primeira vez)"],
         ["rapido", "Rápido: só o conteúdo (títulos, listas, tabelas), num modelo limpo"]] },
     ],
     async run(ctx) {
@@ -445,7 +450,7 @@ export const TOOLS = [
     desc: "Converta entre JPG, PNG e WebP.",
     accept: IMAGES, multiple: true, workspace: "files", action: "Converter imagens",
     options: [
-      { id: "format", label: "Converter para", type: "select", default: "jpg", choices: [["jpg", "JPG"], ["png", "PNG"], ["webp", "WebP"]] },
+      { id: "format", label: "Converter para", type: "select", default: "jpg", choices: [["jpg", "JPG"], ["png", "PNG"], ...(canEncode("image/webp") ? [["webp", "WebP"]] : [])] },
     ],
     async run(ctx) {
       const ext = ctx.opts.format, type = ext === "jpg" ? "image/jpeg" : `image/${ext}`;

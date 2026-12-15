@@ -7,7 +7,7 @@ import { parseCsv, readOds, readXlsx, sheetsToMarkdown } from "./readers/sheet.j
 import { CODE_LANGS, decodeText, textFileToMarkdown } from "./readers/text.js";
 import { tidy } from "./markdown.js";
 import { markdownTables, markdownToDocx, markdownToHtmlFile, markdownToPdf, markdownToText } from "./writers/document.js";
-import { canvasToBlob, imagesToPdf } from "./writers/image.js";
+import { canEncode, canvasToBlob, imagesToPdf } from "./writers/image.js";
 import { sheetsToJson, sheetsToXlsx, sheetToCsv } from "./writers/sheet.js";
 import { makeZip } from "./zip.js";
 
@@ -149,7 +149,7 @@ export async function outputsFor(item) {
   const family = OFFICE_FAMILY[item.ext];
   const office = family && await officeReady();
   let list;
-  if (item.kind === "image") list = ["png", "jpg", "webp", "pdf", "md", "docx", "txt"];
+  if (item.kind === "image") list = ["png", "jpg", "webp", "pdf", "md", "docx", "txt"].filter((o) => o !== "webp" || canEncode("image/webp"));
   else if (item.ext === "pdf") {
     list = ["md", "docx", "docxtexto", "pptx", "xlsx", "html", "txt"];
     if ((await markdownTables(item.markdown)).length) list.splice(list.indexOf("xlsx") + 1, 0, "xlsxtabelas"), list.push("csv");

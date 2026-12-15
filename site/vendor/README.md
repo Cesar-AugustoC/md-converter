@@ -3,7 +3,7 @@ para o site funcionar sem depender de CDN:
 
 | Arquivo | Pacote npm | Versão | Licença |
 |---|---|---|---|
-| `pdf.min.js`, `pdf.worker.min.js` | pdfjs-dist (`build/*.min.mjs`) | 4.10.38 | Apache-2.0 |
+| `pdf.min.js`, `pdf.worker.min.js` | pdfjs-dist (`legacy/build/*.min.mjs`: a versão com compatibilidade para Safari/iOS 16.4+) | 4.10.38 | Apache-2.0 |
 | `mammoth.browser.min.js` | mammoth | 1.13.1 | BSD-2-Clause |
 | `turndown.js` | turndown | 7.2.5 | MIT |
 | `turndown-plugin-gfm.js` | turndown-plugin-gfm | 1.0.2 | MIT |

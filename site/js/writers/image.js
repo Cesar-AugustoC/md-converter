@@ -2,6 +2,17 @@
 
 import { getPdfMake } from "../loader.js";
 
+/** O navegador sabe gravar este tipo de imagem? (o Safari, por exemplo, lê WebP mas não grava) */
+const encodable = new Map();
+export function canEncode(type) {
+  if (!encodable.has(type)) {
+    let ok = false;
+    try { const c = document.createElement("canvas"); c.width = c.height = 1; ok = c.toDataURL(type).startsWith(`data:${type}`); } catch { /* sem canvas */ }
+    encodable.set(type, ok);
+  }
+  return encodable.get(type);
+}
+
 export function canvasToBlob(canvas, type, quality = 0.92) {
   let source = canvas;
   if (type === "image/jpeg") {
