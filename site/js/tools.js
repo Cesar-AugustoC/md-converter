@@ -1,6 +1,6 @@
 // Catálogo das ferramentas: o que cada uma aceita, que opções mostra e o que faz.
 
-import { ensureText, produce, readFile } from "./formats.js";
+import { ensureText, pdfToExcelLayout, pdfToWordLayout, produce, readFile } from "./formats.js";
 import { addPageNumbers, addWatermark, assemble, imagesToPdfDoc, parseRanges, rasterizePdf } from "./pdftools.js";
 import { loadImage } from "./readers/image.js";
 import { canvasToBlob } from "./writers/image.js";
@@ -13,7 +13,7 @@ const SLIDES = ".pptx,.odp";
 const SHEETS = ".xlsx,.xlsm,.ods,.csv,.tsv";
 const WEB = ".html,.htm,.xhtml";
 const TEXTS = ".md,.markdown,.txt";
-const DOCS = [PDF, WORD, SLIDES, SHEETS, WEB, TEXTS, ".epub,.json,.xml"].join(",");
+const DOCS = [PDF, WORD, SLIDES, SHEETS, WEB, TEXTS, ".epub,.json,.xml,.doc,.xls,.ppt"].join(",");
 
 export const CATEGORIES = [
   { id: "organizar", label: "Organizar PDF" },
@@ -60,7 +60,7 @@ function convertTo(out, { ocr = false } = {}) {
  * PDF a partir do conteúdo, sem baixar nada. Se o navegador não roda o LibreOffice, cai no rápido.
  */
 function officeTool({ id, icon, title, desc, accept }) {
-  const quick = convertTo("pdf");
+  const quick = convertTo("pdfsimples");
   return {
     id, cat: "para-pdf", icon, title, desc, accept, multiple: true, workspace: "files", action: "Converter para PDF",
     options: [
@@ -225,7 +225,7 @@ export const TOOLS = [
     desc: "Transforme PDFs escaneados e fotos de documentos em texto editável.",
     accept: PDF + "," + IMAGES, multiple: true, workspace: "files", action: "Ler o texto",
     options: [
-      { id: "out", label: "Salvar como", type: "select", default: "docx", choices: [["docx", "Word (.docx)"], ["md", "Markdown (.md)"], ["txt", "Texto (.txt)"]] },
+      { id: "out", label: "Salvar como", type: "select", default: "docxtexto", choices: [["docxtexto", "Word (.docx)"], ["md", "Markdown (.md)"], ["txt", "Texto (.txt)"]] },
     ],
     note: "O leitor de texto (OCR) tem cerca de 16 MB e só é baixado na primeira vez.",
     run: convertTo((o) => o.out, { ocr: true }),
@@ -287,27 +287,15 @@ export const TOOLS = [
         ["texto", "Só o texto, com títulos, listas e tabelas (mais simples de editar)"]] },
     ],
     async run(ctx) {
-      if (ctx.opts.mode !== "layout") return convertTo("docx", { ocr: true })(ctx);
+      if (ctx.opts.mode !== "layout") return convertTo("docxtexto", { ocr: true })(ctx);
       const results = [];
       const notes = [];
       for (const [i, f] of ctx.files.entries()) {
         const tag = ctx.files.length > 1 ? `(${i + 1}/${ctx.files.length}) ` : "";
         ctx.progress(`${tag}lendo ${f.file.name}…`);
-        const { pdfToLayout } = await import("./readers/pdflayout.js");
-        const pages = await pdfToLayout(f.buffer, { onProgress: (m) => ctx.progress(tag + m), background: true });
-        const chars = pages.reduce((n, p) => n + p.blocks.reduce((m, b) => m + b.text.length, 0), 0);
-        if (chars < 20 * pages.length) {
-          // PDF escaneado (só imagens): sem texto para posicionar; lê com OCR e monta o texto
-          ctx.progress(`${tag}o PDF parece escaneado: lendo o texto com OCR…`);
-          const item = await readFile(f.file, (m) => ctx.progress(tag + m));
-          await ensureText(item, (m) => ctx.progress(tag + m));
-          results.push(await produce(item, "docx", (m) => ctx.progress(tag + m)));
-          notes.push(`${f.file.name}: escaneado, lido com OCR`);
-          continue;
-        }
-        ctx.progress(`${tag}montando o documento…`);
-        const { layoutToDocx } = await import("./writers/layoutdoc.js");
-        results.push({ blob: await layoutToDocx(pages, { title: baseName(f.file.name) }), filename: `${baseName(f.file.name)}.docx` });
+        const r = await pdfToWordLayout(f.file, (m) => ctx.progress(tag + m));
+        if (r.scanned) notes.push(`${f.file.name}: escaneado, lido com OCR`);
+        results.push(r);
       }
       const out = await bundle(results, "convertidos-docx.zip");
       return notes.length ? { ...out, info: notes.join(" · ") } : out;
@@ -327,16 +315,12 @@ export const TOOLS = [
       for (const f of ctx.files) {
         ctx.progress(`lendo ${f.file.name}…`);
         if (ctx.opts.mode === "layout") {
-          const { pdfToLayout } = await import("./readers/pdflayout.js");
-          const { layoutToXlsx } = await import("./writers/layoutsheet.js");
-          const pages = await pdfToLayout(f.buffer, { onProgress: ctx.progress });
-          ctx.progress("montando a planilha…");
-          results.push({ blob: await layoutToXlsx(pages, { title: baseName(f.file.name) }), filename: `${baseName(f.file.name)}.xlsx` });
+          results.push(await pdfToExcelLayout(f.file, ctx.progress));
         } else {
           const { markdownTables } = await import("./writers/document.js");
           const item = await readFile(f.file, ctx.progress);
           if (!(await markdownTables(item.markdown)).length) throw new Error(`Não encontrei tabelas em "${f.file.name}". Tente a opção "A página inteira".`);
-          results.push(await produce(item, "xlsx", ctx.progress));
+          results.push(await produce(item, "xlsxtabelas", ctx.progress));
         }
       }
       return bundle(results, "planilhas.zip");

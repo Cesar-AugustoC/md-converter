@@ -76,11 +76,14 @@ Usa a mesma leitura de layout, mas monta um documento que continua editável:
 
 | Entrada | Pode virar |
 |---|---|
-| PDF (inclusive escaneado, com OCR) | Markdown, Word, HTML, TXT, Excel/CSV (tabelas), imagens PNG/JPG das páginas |
-| Word (.docx), ODT, RTF, EPUB, PowerPoint (.pptx), ODP | Markdown, Word, PDF, HTML, TXT, Excel/CSV (tabelas) |
-| Excel (.xlsx), ODS, CSV, TSV | Markdown, Excel, CSV, JSON, PDF, Word, HTML, TXT |
+| PDF (inclusive escaneado, com OCR) | Word e Excel **igual ao PDF** (mesmos motores das ferramentas), Word só com o texto, Excel só com as tabelas, Markdown, HTML, TXT, CSV, imagens PNG/JPG das páginas |
+| Word (.docx, .doc), ODT, RTF, PowerPoint (.pptx, .ppt), ODP | PDF **igual ao original** (LibreOffice), outro formato do Office (docx ↔ odt, pptx ↔ odp), PDF simples, Markdown, Word, HTML, TXT, Excel/CSV (tabelas) |
+| Excel (.xlsx, .xls), ODS | PDF **igual ao original**, xlsx ↔ ods, Markdown, CSV, JSON, Word, HTML, TXT |
+| CSV, TSV, EPUB | Markdown, Excel, CSV, JSON, PDF, Word, HTML, TXT |
 | HTML, TXT, JSON, XML, código-fonte | Markdown, Word, PDF, HTML, TXT |
-| Imagens (PNG, JPG, WebP, GIF, BMP, SVG, AVIF) | PNG, JPG, WebP, PDF e — lendo o texto da imagem (OCR) — Markdown, Word, TXT |
+| Imagens (PNG, JPG, WebP, GIF, BMP, SVG, AVIF) | PNG, JPG, WebP, PDF e, lendo o texto da imagem (OCR), Markdown, Word, TXT |
+
+O conversor e as ferramentas usam o mesmo código (`js/formats.js`): uma melhoria num motor vale nos dois lugares. As opções "igual ao original" usam o LibreOffice no navegador (~73 MB na primeira vez); onde ele não roda, essas opções não aparecem e o PDF é montado a partir do conteúdo.
 
 Também dá para **colar** (Ctrl+V) um trecho de página web, um texto ou uma imagem copiada.
 
@@ -94,7 +97,7 @@ O conversor tenta reconstruir a estrutura do documento, não só o texto:
 - **Layout de PDF**: páginas em duas colunas são lidas na ordem certa; cabeçalho, rodapé e número de página repetidos são removidos; parágrafos são remontados (inclusive entre páginas) e palavras hifenizadas no fim da linha são juntadas; links continuam clicáveis.
 - **Números brasileiros**: ao exportar tabelas para Excel, "1.200" e "1.250,50" viram números de verdade.
 
-Formatos antigos (.doc, .xls, .ppt) não abrem no navegador: o site avisa e sugere salvar como .docx/.xlsx/.pptx.
+Formatos antigos (.doc, .xls, .ppt) são abertos com o LibreOffice no navegador, que os passa para .docx/.xlsx/.pptx antes da leitura. Onde o LibreOffice não roda, o site avisa e sugere salvar no formato novo.
 
 | | Online | Versão para computador (Python) |
 |---|---|---|
@@ -203,7 +206,7 @@ site/                   # versão online (HTML + JavaScript, publicada no GitHub
 ├── js/pdftools.js      # edição de PDF com pdf-lib: juntar, dividir, girar, numerar, marca d'água
 ├── js/pdfcompress.js   # compressão: imagens na resolução em que aparecem, duplicatas, limpeza
 ├── js/converter.js     # conversor universal
-├── js/formats.js       # que entrada vira que saída
+├── js/formats.js       # que entrada vira que saída, e os motores usados pelo conversor e pelas ferramentas
 └── vendor/             # bibliotecas de terceiros (veja vendor/README.md)
 src/mdconverter/
 ├── cli.py              # comando `mdconv`

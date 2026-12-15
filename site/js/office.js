@@ -123,12 +123,26 @@ function stopEngine(converter) {
   engine = null;
 }
 
+/** Word/Excel/PowerPoint -> PDF (layout igual ao original). */
+export const officeToPdf = (file, opts) => officeConvert(file, "pdf", opts);
+
+const MIME = {
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  odt: "application/vnd.oasis.opendocument.text",
+  ods: "application/vnd.oasis.opendocument.spreadsheet",
+  odp: "application/vnd.oasis.opendocument.presentation",
+};
+
 /**
- * Converte um documento do Office (docx, doc, odt, rtf, pptx, ppt, odp, xlsx, xls, ods, csv) em PDF.
+ * Converte um documento do Office (docx, doc, odt, rtf, pptx, ppt, odp, xlsx, xls, ods, csv) em
+ * `format` (pdf, docx, xlsx, pptx, odt, ods, odp), com o próprio LibreOffice.
  * O LibreOffice em WebAssembly às vezes trava ou cai no meio (de forma aleatória): nesse caso ele é
  * reiniciado (leva ~2 s, os arquivos já estão na memória) e a conversão é tentada de novo.
  */
-export async function officeToPdf(file, { onProgress = () => {} } = {}) {
+export async function officeConvert(file, format, { onProgress = () => {} } = {}) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const mb = bytes.length / MB;
   let last = null;
@@ -139,8 +153,8 @@ export async function officeToPdf(file, { onProgress = () => {} } = {}) {
     try {
       // 1ª tentativa com prazo curto (travou = reinicia logo); as seguintes com prazo folgado
       const limit = attempt === 1 ? 12_000 + mb * 4_000 : 40_000 + mb * 20_000;
-      const result = await withTimeout(converter.convert(bytes.slice(), { outputFormat: "pdf" }, file.name), limit);
-      return new Blob([result.data], { type: "application/pdf" });
+      const result = await withTimeout(converter.convert(bytes.slice(), { outputFormat: format }, file.name), limit);
+      return new Blob([result.data], { type: MIME[format] || "application/octet-stream" });
     } catch (err) {
       const msg = String(err?.message || err);
       if (err?.code === "PASSWORD_REQUIRED" || /password/i.test(msg)) throw new Error(`"${file.name}" tem senha. Tire a senha e tente de novo.`);

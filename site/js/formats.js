@@ -24,11 +24,22 @@ const TEXT_EXTS = ["txt", "text", "md", "markdown", "html", "htm", "xhtml", "jso
 const SHEET_EXTS = ["xlsx", "xlsm", "ods", "csv", "tsv"];
 const IMAGE_EXTS = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "avif", "ico", "jfif"];
 
+// formatos antigos do Office: o LibreOffice (office.js) passa para o formato novo antes de ler
+const LEGACY = {
+  doc: { to: "docx", label: "Word", tip: "Abra no Word ou LibreOffice e use \"Salvar como\" .docx." },
+  xls: { to: "xlsx", label: "Planilha", tip: "Abra no Excel ou LibreOffice e salve como .xlsx." },
+  ppt: { to: "pptx", label: "PowerPoint", tip: "Abra no PowerPoint ou LibreOffice e salve como .pptx." },
+};
+// arquivos que o LibreOffice abre: viram PDF ou outro formato do Office com o layout original
+const OFFICE_FAMILY = {
+  docx: "text", docm: "text", odt: "text", rtf: "text", doc: "text",
+  xlsx: "sheet", xlsm: "sheet", ods: "sheet", xls: "sheet",
+  pptx: "slides", odp: "slides", ppt: "slides",
+};
+const OFFICE_OUTPUTS = { text: ["docx", "odt"], sheet: ["xlsx", "ods"], slides: ["pptx", "odp"] };
+
 // formatos que não dá para ler no navegador, com a dica do que fazer
 const TIPS = {
-  doc: "Arquivos .doc (Word antigo) não podem ser lidos no navegador. Abra no Word ou LibreOffice e use \"Salvar como\" .docx.",
-  xls: "Arquivos .xls (Excel antigo) não podem ser lidos no navegador. Abra no Excel ou LibreOffice e salve como .xlsx.",
-  ppt: "Arquivos .ppt (PowerPoint antigo) não podem ser lidos no navegador. Abra no PowerPoint ou LibreOffice e salve como .pptx.",
   heic: "Fotos .heic (iPhone) não abrem em todos os navegadores. Exporte como JPG no celular ou computador e tente de novo.",
   tif: "Imagens .tif/.tiff não abrem no navegador. Salve como PNG ou JPG.",
   tiff: "Imagens .tif/.tiff não abrem no navegador. Salve como PNG ou JPG.",
@@ -37,17 +48,24 @@ const TIPS = {
   "7z": "Arquivos compactados não são convertidos: descompacte e envie os arquivos de dentro.",
 };
 
-export const ACCEPT = [...Object.keys(DOC_READERS), ...TEXT_EXTS, ...SHEET_EXTS, ...IMAGE_EXTS].map((e) => "." + e).join(",");
+export const ACCEPT = [...Object.keys(DOC_READERS), ...Object.keys(LEGACY), ...TEXT_EXTS, ...SHEET_EXTS, ...IMAGE_EXTS].map((e) => "." + e).join(",");
 
 /* Saídas ------------------------------------------------------------------------------------- */
 
 export const OUTPUTS = {
   md: { label: "Markdown (.md)", ext: "md" },
   docx: { label: "Word (.docx)", ext: "docx" },
+  docxtexto: { label: "Word (.docx) · só o texto, mais fácil de editar", ext: "docx" },
   pdf: { label: "PDF (.pdf)", ext: "pdf" },
+  pdfsimples: { label: "PDF (.pdf) · só o conteúdo, num modelo limpo", ext: "pdf" },
   html: { label: "Página web (.html)", ext: "html" },
   txt: { label: "Texto simples (.txt)", ext: "txt" },
   xlsx: { label: "Excel (.xlsx)", ext: "xlsx" },
+  xlsxtabelas: { label: "Excel (.xlsx) · só as tabelas, uma aba para cada", ext: "xlsx" },
+  pptx: { label: "PowerPoint (.pptx)", ext: "pptx" },
+  odt: { label: "OpenDocument texto (.odt)", ext: "odt" },
+  ods: { label: "OpenDocument planilha (.ods)", ext: "ods" },
+  odp: { label: "OpenDocument apresentação (.odp)", ext: "odp" },
   csv: { label: "CSV (.csv)", ext: "csv" },
   json: { label: "JSON (.json)", ext: "json" },
   png: { label: "Imagem PNG", ext: "png" },
@@ -73,15 +91,24 @@ export async function readFile(file, onProgress = () => {}) {
   const item = { file, ext, name: baseName(file.name), notes: [], markdown: "" };
 
   if (TIPS[ext]) throw new Error(TIPS[ext]);
-  if (DOC_READERS[ext]) {
-    item.kind = "doc"; item.label = DOC_READERS[ext].label;
-    const result = await DOC_READERS[ext].read(await file.arrayBuffer(), onProgress);
-    item.markdown = tidy(result.markdown); item.notes = result.notes || [];
-  } else if (SHEET_EXTS.includes(ext)) {
+  let source = file, readExt = ext;
+  if (LEGACY[ext]) {
+    const { officeConvert, officeEngineSupported, officeEngineProblem } = await import("./office.js");
+    if (!officeEngineSupported()) throw new Error(`Arquivos .${ext} só abrem com o LibreOffice, e ${officeEngineProblem()}. ${LEGACY[ext].tip}`);
+    const blob = await officeConvert(file, LEGACY[ext].to, { onProgress });
+    source = new File([blob], `${item.name}.${LEGACY[ext].to}`, { type: blob.type });
+    readExt = LEGACY[ext].to;
+    item.notes.push(`.${ext} aberto com o LibreOffice`);
+  }
+  if (DOC_READERS[readExt]) {
+    item.kind = "doc"; item.label = DOC_READERS[readExt].label;
+    const result = await DOC_READERS[readExt].read(await source.arrayBuffer(), onProgress);
+    item.markdown = tidy(result.markdown); item.notes.push(...(result.notes || []));
+  } else if (SHEET_EXTS.includes(readExt)) {
     item.kind = "sheet"; item.label = "Planilha";
-    item.sheets = ext === "ods" ? await readOds(await file.arrayBuffer())
-      : ext === "csv" || ext === "tsv" ? [{ name: item.name, rows: parseCsv(decodeText(await file.arrayBuffer()), ext === "tsv" ? "\t" : undefined) }]
-      : await readXlsx(await file.arrayBuffer());
+    item.sheets = readExt === "ods" ? await readOds(await source.arrayBuffer())
+      : readExt === "csv" || readExt === "tsv" ? [{ name: item.name, rows: parseCsv(decodeText(await source.arrayBuffer()), readExt === "tsv" ? "\t" : undefined) }]
+      : await readXlsx(await source.arrayBuffer());
     item.markdown = tidy(sheetsToMarkdown(item.sheets));
     const total = item.sheets.reduce((s, sh) => s + Math.max(0, sh.rows.length - 1), 0);
     item.notes.push(`${item.sheets.length} aba(s), ${total} linha(s) de dados`);
@@ -111,18 +138,69 @@ export async function ensureText(item, onProgress = () => {}) {
 
 export const needsText = (item, out) => item.kind === "image" && ["md", "docx", "txt", "html"].includes(out);
 
+/** O LibreOffice pode rodar neste navegador? (sem baixar nada: só verifica) */
+async function officeReady() {
+  const { officeEngineSupported } = await import("./office.js");
+  return officeEngineSupported();
+}
+
 /** Formatos de saída possíveis para este item (o primeiro é o padrão). */
 export async function outputsFor(item) {
+  const family = OFFICE_FAMILY[item.ext];
+  const office = family && await officeReady();
   let list;
   if (item.kind === "image") list = ["png", "jpg", "webp", "pdf", "md", "docx", "txt"];
-  else if (item.kind === "sheet") list = ["md", "xlsx", "csv", "json", "pdf", "docx", "html", "txt"];
+  else if (item.ext === "pdf") {
+    list = ["md", "docx", "docxtexto", "xlsx", "html", "txt"];
+    if ((await markdownTables(item.markdown)).length) list.splice(4, 0, "xlsxtabelas"), list.push("csv");
+    list.push("png", "jpg");
+  } else if (item.kind === "sheet") list = ["md", "xlsx", "csv", "json", "pdf", "docx", "html", "txt"];
   else {
     list = ["md", "docx", "pdf", "html", "txt"];
     if ((await markdownTables(item.markdown)).length) list.push("xlsx", "csv");
-    if (item.ext === "pdf") list.push("png", "jpg");
   }
-  const same = { jpeg: "jpg", jfif: "jpg", markdown: "md", htm: "html", text: "txt" }[item.ext] || item.ext;
-  return list.filter((o) => o !== same || item.kind === "sheet" && o === "md").map((id) => ({ id, ...OUTPUTS[id] }));
+  if (office) {
+    // com o LibreOffice: PDF igual ao original (e a versão simples como alternativa) e troca de formato do Office
+    list.splice(list.indexOf("pdf") + 1, 0, "pdfsimples");
+    for (const o of OFFICE_OUTPUTS[family]) if (!list.includes(o)) list.push(o);
+  }
+  const same = { jpeg: "jpg", jfif: "jpg", markdown: "md", htm: "html", text: "txt", docm: "docx", xlsm: "xlsx" }[item.ext] || item.ext;
+  const engine = (id) => office && (id === "pdf" || OFFICE_OUTPUTS[family].includes(id));
+  return list.filter((o) => o !== same || item.kind === "sheet" && o === "md").map((id) => ({
+    id, ...OUTPUTS[id],
+    ...(engine(id) && { label: `${OUTPUTS[id].label} · igual ao original (LibreOffice)` }),
+    ...(item.ext === "pdf" && (id === "docx" || id === "xlsx") && { label: `${OUTPUTS[id].label} · igual ao PDF` }),
+  }));
+}
+
+/* Motores "fiéis", usados aqui e nas ferramentas -------------------------------------------- */
+
+/** PDF -> Word com o layout do PDF; PDF escaneado é lido com OCR. Devolve { blob, filename, scanned }. */
+export async function pdfToWordLayout(file, onProgress = () => {}) {
+  const name = baseName(file.name);
+  const { pdfToLayout } = await import("./readers/pdflayout.js");
+  const pages = await pdfToLayout(await file.arrayBuffer(), { onProgress, background: true });
+  const chars = pages.reduce((n, p) => n + p.blocks.reduce((m, b) => m + b.text.length, 0), 0);
+  if (chars < 20 * pages.length) {
+    // escaneado (só imagens): não há texto para posicionar; lê com OCR e monta o texto
+    onProgress("o PDF parece escaneado: lendo o texto com OCR…");
+    const item = await readFile(file, onProgress);
+    await ensureText(item, onProgress);
+    return { ...(await produce(item, "docxtexto", onProgress)), scanned: true };
+  }
+  onProgress("montando o documento…");
+  const { layoutToDocx } = await import("./writers/layoutdoc.js");
+  return { blob: await layoutToDocx(pages, { title: name }), filename: `${name}.docx` };
+}
+
+/** PDF -> Excel com textos, tabelas e imagens nas mesmas posições. */
+export async function pdfToExcelLayout(file, onProgress = () => {}) {
+  const name = baseName(file.name);
+  const { pdfToLayout } = await import("./readers/pdflayout.js");
+  const { layoutToXlsx } = await import("./writers/layoutsheet.js");
+  const pages = await pdfToLayout(await file.arrayBuffer(), { onProgress });
+  onProgress("montando a planilha…");
+  return { blob: await layoutToXlsx(pages, { title: name }), filename: `${name}.xlsx` };
 }
 
 /** Gera o arquivo final. Devolve { blob, filename }. */
@@ -142,14 +220,30 @@ export async function produce(item, out, onProgress = () => {}) {
     return { blob: makeZip(files), filename: `${name}-paginas-${out}.zip` };
   }
 
+  if (item.ext === "pdf" && out === "docx") return pdfToWordLayout(item.file, onProgress);
+  if (item.ext === "pdf" && out === "xlsx") return pdfToExcelLayout(item.file, onProgress);
+  const family = OFFICE_FAMILY[item.ext];
+  if (family && (out === "pdf" || ["docx", "xlsx", "pptx", "odt", "ods", "odp"].includes(out) && OFFICE_OUTPUTS[family].includes(out))) {
+    const { officeConvert, officeEngineSupported } = await import("./office.js");
+    if (officeEngineSupported()) {
+      try {
+        return file(await officeConvert(item.file, out, { onProgress }));
+      } catch (err) {
+        // sem o LibreOffice ainda dá para montar o PDF/Word/Excel a partir do conteúdo
+        if (/senha/.test(err.message) || !["pdf", "docx", "xlsx"].includes(out) || out === "docx" && item.kind === "sheet") throw err;
+        item.notes.push(`o LibreOffice falhou, então o ${OUTPUTS[out].label.split(" ")[0]} foi montado só com o conteúdo`);
+      }
+    }
+  }
+
   const sheets = item.kind === "sheet" ? item.sheets : null;
   switch (out) {
     case "md": return file(new Blob([item.markdown], { type: "text/markdown;charset=utf-8" }));
     case "html": return file(await markdownToHtmlFile(item.markdown, name));
     case "txt": return file(await markdownToText(item.markdown));
-    case "docx": onProgress("gerando o Word…"); return file(await markdownToDocx(item.markdown, name));
-    case "pdf": onProgress("gerando o PDF…"); return file(await markdownToPdf(item.markdown, name));
-    case "xlsx": return file(await sheetsToXlsx(sheets || await markdownTables(item.markdown)));
+    case "docx": case "docxtexto": onProgress("gerando o Word…"); return file(await markdownToDocx(item.markdown, name));
+    case "pdf": case "pdfsimples": onProgress("gerando o PDF…"); return file(await markdownToPdf(item.markdown, name));
+    case "xlsx": case "xlsxtabelas": return file(await sheetsToXlsx(sheets || await markdownTables(item.markdown)));
     case "json": return file(sheetsToJson(sheets));
     case "csv": {
       const all = sheets || await markdownTables(item.markdown);
