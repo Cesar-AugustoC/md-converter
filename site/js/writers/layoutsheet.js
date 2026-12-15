@@ -80,7 +80,7 @@ function styleBook() {
   return {
     font: (f) => index(fonts, fontXml(f)),
     // a ordem dos elementos é exigida pelo Excel: rFont, b, i, color, sz
-    rPr: (f) => `<rPr><rFont val="${esc(f.family || "Calibri")}"/>${f.bold ? "<b/>" : ""}${f.italic ? "<i/>" : ""}${f.color && f.color !== "000000" ? `<color rgb="FF${f.color}"/>` : ""}<sz val="${f.size}"/></rPr>`,
+    rPr: (f) => `<rPr><rFont val="${esc(f.family || "Calibri")}"/>${f.bold ? "<b/>" : ""}${f.italic ? "<i/>" : ""}${f.color && f.color !== "000000" ? `<color rgb="FF${f.color}"/>` : ""}<sz val="${f.script ? Math.round(f.size * 1.5 * 2) / 2 : f.size}"/>${f.script ? `<vertAlign val="${f.script === "sub" ? "subscript" : "superscript"}"/>` : ""}</rPr>`,
     xf({ font, fill, h = "left", v = "top", wrap = true, border = false }) {
       const fontId = font ? index(fonts, fontXml(font)) : 0;
       const fillId = fill ? index(fills, `<fill><patternFill patternType="solid"><fgColor rgb="FF${fill}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
@@ -186,7 +186,7 @@ function buildSheet(pages, styles, imageStart) {
       xml = `<c r="${ref}" s="${s}"><v>${asNumber(text)}</v></c>`;
     } else {
       const runs = flow.flatMap((l, i) => (i ? [{ ...l[0], text: "\n" }, ...l] : l));
-      const mixed = runs.some((x) => x.bold !== font.bold || x.italic !== font.italic || x.size !== font.size || x.family !== font.family || (x.color && x.color !== block.color));
+      const mixed = runs.some((x) => x.bold !== font.bold || x.italic !== font.italic || x.size !== font.size || x.family !== font.family || x.script || (x.color && x.color !== block.color));
       const body = mixed
         ? runs.map((x) => `<r>${styles.rPr({ ...x, color: x.color || block.color })}<t xml:space="preserve">${esc(x.text)}</t></r>`).join("")
         : `<t xml:space="preserve">${esc(text)}</t>`;

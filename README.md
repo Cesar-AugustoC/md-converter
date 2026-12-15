@@ -33,7 +33,17 @@ Cada página vira um slide editável, do tamanho da página (se o PDF misturar t
 
 Código colorido (realce de sintaxe) mantém a cor de cada palavra, tanto aqui quanto no PDF para Word e no PDF para Excel: a cor de cada letra é medida na própria página.
 
-Limite: fórmulas matemáticas saem bagunçadas.
+### Fórmulas matemáticas
+
+Fórmulas de PDFs do Word/PowerPoint (editor de equações) e do LaTeX saem legíveis no Markdown, no Word, no PowerPoint e no Excel:
+
+- **Índices**: xᵢ, β₀ e x² viram subscrito e sobrescrito de verdade (no Markdown, com os caracteres ₀¹²ᵢⁿ, ou `<sub>`/`<sup>` quando não existe o caractere).
+- **Acentos de fórmula**: f̂, ŷ, x̄ ficam com o acento em cima da letra certa (inclusive os acentos de texto do LaTeX, como em "Regressão").
+- **Parênteses, colchetes e barras** que o Office grava como desenho (no texto do PDF eles nem existem) são reconhecidos pela forma e voltam a ser texto.
+- **Somatório, produtório e integral** do LaTeX voltam para a linha, com os limites como índices (∑ⁿᵢ₌₁); frações simples empilhadas viram `a/b`.
+- As letras matemáticas especiais (𝑓, 𝑥, 𝛿) viram letras comuns em itálico, que existem em qualquer fonte.
+
+Limites: a raiz não mostra até onde vai (√x² + 1), e frações com várias partes em cima ou embaixo podem sair fora de ordem.
 
 ### PDF para Excel "fiel"
 

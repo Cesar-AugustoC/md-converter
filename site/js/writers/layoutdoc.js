@@ -27,15 +27,17 @@ const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length 
 function rPr(r, fallbackColor) {
   const color = r.color || fallbackColor;
   const font = r.family ? `<w:rFonts w:ascii="${esc(r.family)}" w:hAnsi="${esc(r.family)}" w:cs="${esc(r.family)}" w:eastAsia="${esc(r.family)}"/>` : "";
-  const sz = Math.max(2, Math.round((r.size || 11) * 2));
-  return `<w:rPr>${font}${r.bold ? "<w:b/><w:bCs/>" : ""}${r.italic ? "<w:i/><w:iCs/>" : ""}${color && color !== "000000" ? `<w:color w:val="${color}"/>` : ""}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr>`;
+  // subscrito/sobrescrito: o Word já diminui a letra, então o tamanho volta ao da linha
+  const sz = Math.max(2, Math.round((r.size || 11) * (r.script ? 1.5 : 1) * 2));
+  const va = r.script ? `<w:vertAlign w:val="${r.script === "sub" ? "subscript" : "superscript"}"/>` : "";
+  return `<w:rPr>${font}${r.bold ? "<w:b/><w:bCs/>" : ""}${r.italic ? "<w:i/><w:iCs/>" : ""}${color && color !== "000000" ? `<w:color w:val="${color}"/>` : ""}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>${va}</w:rPr>`;
 }
 
 function runsXml(runs, fallbackColor) {
   const merged = [];
   for (const r of runs) {
     const prev = merged[merged.length - 1];
-    if (prev && prev.family === r.family && prev.size === r.size && prev.bold === r.bold && prev.italic === r.italic && (prev.color || fallbackColor) === (r.color || fallbackColor)) prev.text += r.text;
+    if (prev && prev.family === r.family && prev.size === r.size && prev.bold === r.bold && prev.italic === r.italic && prev.script === r.script && (prev.color || fallbackColor) === (r.color || fallbackColor)) prev.text += r.text;
     else merged.push({ ...r });
   }
   return merged.filter((r) => r.text).map((r) => `<w:r>${rPr(r, fallbackColor)}<w:t xml:space="preserve">${esc(r.text)}</w:t></w:r>`).join("");

@@ -15,6 +15,7 @@ const NUMERIC_RE = /^[-+(]?(R\$|US\$|\$|€)?\s?\d[\d.,\s]*%?\)?$/;
 const hex = ([r, g, b]) => [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("").toUpperCase();
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const lum = ([r, g, b]) => (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+const neutral = (c) => Math.max(...c) - Math.min(...c) < 30;
 
 /** Cor mais comum (fundo) e cor de "tinta" (a mais comum entre as bem diferentes do fundo) numa área. */
 function sampleColors(ctx, scale, box) {
@@ -83,11 +84,15 @@ function lineRuns(seg) {
     const gap = end === null ? 0 : it.x - end;
     const prev = raw[raw.length - 1];
     if (prev && gap > it.size * 0.18 && !/\s$/.test(prev.text) && !/^\s/.test(it.str)) { prev.text += " "; prev.xs.push([end, it.x]); }
-    const style = { family: it.family || "", size: Math.round(it.size * 2) / 2, bold: it.bold, italic: it.italic };
-    const chars = Array.from(it.str), w = it.width / chars.length, xs = [];
+    // letras matemáticas (𝑓, 𝑥, 𝛿) não existem na maioria das fontes: viram letras comuns em itálico
+    // (as letras de fórmula do LaTeX, fonte CMMI, também são itálicas)
+    const math = MATH_LETTER.test(it.str);
+    const chars = Array.from(it.str, (c) => (math && MATH_LETTER.test(c) ? c.normalize("NFKC") : c)), w = it.width / chars.length, xs = [];
+    const str = chars.join("");
+    const style = { family: it.family || "", size: Math.round(it.size * 2) / 2, bold: it.bold, italic: it.italic || math || /^cmmi\d/i.test(it.family || ""), script: it.script || null };
     chars.forEach((ch, k) => { for (let u = 0; u < ch.length; u++) xs.push([it.x + w * k, it.x + w * (k + 1)]); });
-    if (prev && prev.family === style.family && prev.size === style.size && prev.bold === style.bold && prev.italic === style.italic) { prev.text += it.str; prev.xs.push(...xs); prev.x1 = it.x + it.width; }
-    else raw.push({ text: it.str, xs, ...style, x0: it.x, x1: it.x + it.width });
+    if (prev && prev.family === style.family && prev.size === style.size && prev.bold === style.bold && prev.italic === style.italic && prev.script === style.script) { prev.text += str; prev.xs.push(...xs); prev.x1 = it.x + it.width; }
+    else raw.push({ text: str, xs, ...style, x0: it.x, x1: it.x + it.width });
     end = it.x + it.width;
   }
   // espaços repetidos viram um só; marcadores de lista em fontes de símbolos (Symbol/Wingdings) usam
@@ -109,6 +114,7 @@ function lineRuns(seg) {
   return runs.filter((r) => r.text);
 }
 
+const MATH_LETTER = /[\u{1D400}-\u{1D7FF}]/u;
 const MONO_RE = /mono|courier|consol|menlo|inconsolata|code/i;
 
 /**
@@ -140,7 +146,6 @@ function splitByColor(ctx, scale, run, lb, bg, fallback) {
   const mono = MONO_RE.test(run.family);
   // um cinza mais claro que a cor do trecho pode ser só a borda suavizada de um traço fino (um
   // hífen) ou uma posição estimada que caiu no vão entre letras: só vale em letras de código
-  const neutral = (c) => Math.max(...c) - Math.min(...c) < 30;
   const faint = (c, text) => neutral(c) && neutral(fallback.rgb) && lum(c) > lum(fallback.rgb) && (!mono || !/[\p{L}\p{N}]/u.test(text));
   // unidades: letras (monoespaçada) ou palavras (as outras)
   const units = [];
@@ -279,7 +284,11 @@ function buildBlocks(lines, ctx, scale) {
       const out = [];
       for (const r of runs) {
         const c = runs.length === 1 && b.lines.length === 1 ? colors
-          : sampleColors(ctx, scale, { x0: r.x0, x1: Math.max(r.x0 + 1, r.x1), top: lb.top, bottom: lb.baseline + lb.size * 0.05 });
+          : sampleColors(ctx, scale, { x0: r.x0, x1: Math.max(r.x0 + 1, r.x1), top: lb.top, bottom: lb.baseline + lb.size * (r.script === "sub" ? 0.35 : 0.05) });
+        // trecho curto (uma letra de fórmula, um índice, um parêntese): poucos pixels, e a borda
+        // suavizada parece um cinza claro; cinza mais claro que o bloco fica com a cor do bloco
+        const short = (r.text.match(/[\p{L}\p{N}]/gu) || []).length <= 3 && !MONO_RE.test(r.family);
+        if (short && neutral(c.ink) && neutral(colors.ink) && lum(c.ink) > lum(colors.ink)) c.ink = colors.ink;
         const plain = dist(c.bg, colors.bg) < 60;
         r.color = plain ? hex(c.ink) : b.color;
         const parts = plain ? splitByColor(ctx, scale, r, lb, c.bg, { rgb: c.ink, hex: r.color }) : null;
@@ -385,9 +394,16 @@ function findFigures(ctx, scale, width, height, blocks) {
  * próprias, nem as tabelas (que viram tabelas de verdade). Só existe se sobrar algo além do branco:
  * cor de fundo, faixas, caixas atrás de títulos, linhas.
  */
-async function backgroundLayer(page, width, height, figures, tables, scale = 2) {
+async function backgroundLayer(page, width, height, figures, tables, marks = [], scale = 2) {
   const { canvas, ctx } = await renderCanvas(page, scale, { withText: false });
   const page0 = sampleColors(ctx, scale, { x0: 0, x1: width, top: 0, bottom: height }).bg;
+  // parênteses e colchetes de fórmula desenhados como forma (viraram texto): some do fundo, com a
+  // cor que está em volta deles
+  for (const m of marks) {
+    const around = sampleColors(ctx, scale, { x0: m.x0 - 3, x1: m.x1 + 3, top: m.top - 2, bottom: m.bottom + 2 }).bg;
+    ctx.fillStyle = `rgb(${around.join(",")})`;
+    ctx.fillRect(m.x0 * scale - 2, m.top * scale - 2, (m.x1 - m.x0) * scale + 4, (m.bottom - m.top) * scale + 4);
+  }
   ctx.fillStyle = `rgb(${page0.join(",")})`;
   for (const r of [...figures, ...tables]) ctx.fillRect(r.x0 * scale - 1, r.top * scale - 1, (r.x1 - r.x0) * scale + 2, (r.bottom - r.top) * scale + 2);
   const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -410,7 +426,10 @@ async function analyzePage(page, OPS, { imageScale = 2, background = false } = {
   let blocks = buildBlocks(lines, ctx, imageScale);
 
   const shapes = await renderCanvas(page, 1, { withText: false });
-  const figures = findFigures(shapes.ctx, 1, data.width, data.height, blocks);
+  // parênteses e colchetes de fórmula desenhados (viraram texto) não são figuras
+  const marks = (data.marks || []).map((m) => ({ x0: m.x0 - 3, x1: m.x1 + 3, top: m.top - 3, bottom: m.bottom + 3 }));
+  const figures = findFigures(shapes.ctx, 1, data.width, data.height, blocks)
+    .filter((f) => f.absorbs.length || marks.reduce((s, m) => s + overlap(f, m), 0) < area(f) * 0.5);
   shapes.canvas.width = shapes.canvas.height = 0;
   const absorbed = new Set(figures.flatMap((f) => f.absorbs));
   blocks = blocks.filter((b) => !absorbed.has(b));
@@ -437,7 +456,7 @@ async function analyzePage(page, OPS, { imageScale = 2, background = false } = {
     // no Word as tabelas viram tabelas de verdade (sai do fundo); nos slides o texto das células fica
     // em caixas soltas, então as linhas e cores da tabela continuam no fundo
     const blank = background === "slides" ? [] : [...tables.values()].map(pad);
-    result.background = await backgroundLayer(page, data.width, data.height, figures, blank);
+    result.background = await backgroundLayer(page, data.width, data.height, figures, blank, data.marks);
   }
   return result;
 }

@@ -63,7 +63,9 @@ export async function readPage(page, OPS) {
     if (!fontCache.has(fontName)) {
       let real = "";
       try { real = page.commonObjs.get(fontName)?.name || ""; } catch { /* fonte ainda não carregada */ }
-      fontCache.set(fontName, { ...fontStyle(real, content.styles[fontName]?.fontFamily), family: cleanFamily(real) });
+      const style = { ...fontStyle(real, content.styles[fontName]?.fontFamily), family: cleanFamily(real) };
+      if (/math|cmmi|cmsy|cmex|cmr\d/i.test(real)) style.mono = false; // fonte de fórmula não é código
+      fontCache.set(fontName, style);
     }
     return fontCache.get(fontName);
   };
@@ -87,22 +89,284 @@ export async function readPage(page, OPS) {
     items.push(item);
   }
 
+  fixMath(items);
+  // símbolos de fórmula desenhados (não são texto): onde estão, para tirar do fundo nos slides/Word
+  const marks = [];
+  if (items.some(isOfficeMathGap)) await fixDelimiters(page, items, marks).catch(() => {});
+
   const imageOps = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject,
     OPS.paintImageXObjectRepeat, OPS.paintInlineImageXObjectGroup, OPS.paintImageMaskXObjectGroup].filter((v) => v != null));
   const hasImages = ops.fnArray.some((fn) => imageOps.has(fn));
-  return { width: viewport.width, height: H, items, hasImages, ops, viewport };
+  return { width: viewport.width, height: H, items, hasImages, ops, viewport, marks };
+}
+
+/* Fórmulas ------------------------------------------------------------------------------------ */
+
+// letras matemáticas (𝑓, 𝑥, 𝛿...: itálico, negrito, grego de fórmula)
+const MATH_ALNUM = /[\u{1D400}-\u{1D7FF}]/u;
+const COMBINING_ONLY = /^\s*\p{M}+\s*$/u;
+// acentos "soltos" (desenhados em cima da letra) -> acento que combina com a letra
+const SPACING_ACCENT = { "ˆ": "\u0302", "^": "\u0302", "˜": "\u0303", "~": "\u0303", "¯": "\u0304", "ˉ": "\u0304", "˙": "\u0307", "¨": "\u0308",
+  "´": "\u0301", "`": "\u0300", "ˇ": "\u030C", "˘": "\u0306", "→": "\u20D7", "⃗": "\u20D7" };
+// fonte de símbolos grandes do LaTeX (cmex): não diz o que cada desenho é, então a tabela é daqui
+const CMEX = { P: "∑", X: "∑", Q: "∏", Y: "∏", R: "∫", Z: "∫", H: "∮", I: "∮", S: "⋃", "[": "⋃", T: "⋂", "\\": "⋂",
+  V: "⋀", "^": "⋀", W: "⋁", _: "⋁", p: "√", q: "√", r: "√", s: "√", t: "√",
+  "\x00": "(", "\x10": "(", "\x12": "(", "\x20": "(", "\x01": ")", "\x11": ")", "\x13": ")", "!": ")",
+  "\x02": "[", "\x14": "[", '"': "[", h: "[", "\x03": "]", "\x15": "]", "#": "]", i: "]",
+  "\x08": "{", "\x1A": "{", "(": "{", n: "{", "\x09": "}", "\x1B": "}", ")": "}", o: "}", "\x0C": "|", "\x0D": "‖" };
+const isOperator = (it) => it.cmex && /[∑∏∫∮⋃⋂⋀⋁]/.test(it.str);
+const overlapX = (a, b) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
+
+/**
+ * Arruma o texto das fórmulas (equações do Word/PowerPoint e do LaTeX):
+ *  - o Office grava cada letra de fórmula duas vezes no PDF ("𝑓𝑓𝑥𝑥" para "𝑓𝑥"): desfaz;
+ *  - símbolos grandes do LaTeX (somatório, integral, raiz) vêm como letras ("P", "p"): traduz;
+ *  - acentos de fórmula (o "^" de f̂, a barra de x̄) vêm soltos: vão para depois da letra certa;
+ *  - fração pequena empilhada (1 sobre n) vira "1/n";
+ *  - subscritos e sobrescritos (xᵢ, x², limites do somatório) ficam na mesma linha, marcados como
+ *    "sub"/"sup".
+ */
+// fontes do TeX com a codificação antiga (OT1): o acento vem antes da letra, como um caractere
+// separado ("Regress˜ao", "observa¸c˜ao")
+const TEX_FONT = /^(cm|lm|ec|tc|sf|bx)[a-z]*\d*$|^LMRoman|^LMSans/i;
+const TEX_ACCENT = { "˜": "\u0303", "ˆ": "\u0302", "¨": "\u0308", "´": "\u0301", "`": "\u0300", "¸": "\u0327", "ˇ": "\u030C", "˘": "\u0306", "¯": "\u0304", "˙": "\u0307", "˚": "\u030A" };
+const TEX_ACCENT_RE = /([˜ˆ¨´`¸ˇ˘¯˙˚])\s?(\p{L})/gu;
+
+function fixMath(items) {
+  for (const it of items) {
+    if (TEX_FONT.test(it.family || "") && TEX_ACCENT_RE.test(it.str)) {
+      TEX_ACCENT_RE.lastIndex = 0;
+      it.str = it.str.replace(TEX_ACCENT_RE, (m, a, l) => (l === "ı" ? "i" : l) + TEX_ACCENT[a]).normalize("NFC");
+    }
+  }
+  // acento no fim de um pedaço, desenhado em cima da primeira letra do pedaço seguinte
+  for (const it of items) {
+    const chars = Array.from(it.str), last = chars[chars.length - 1];
+    const comb = TEX_ACCENT[last] || SPACING_ACCENT[last];
+    if (!comb || chars.length < 2 && !TEX_FONT.test(it.family || "")) continue;
+    const w = it.width / chars.length, a0 = it.x + it.width - w, a1 = it.x + it.width;
+    const next = items.find((b) => b !== it && /^\p{L}/u.test(b.str) && Math.abs(b.baseline - it.baseline) < it.size * 0.6 &&
+      b.x < a1 - w * 0.2 && b.x > a0 - it.size * 0.6);
+    if (!next) continue;
+    it.str = chars.slice(0, -1).join(""); // a largura fica: o pedaço seguinte começa por baixo do acento
+    const nc = Array.from(next.str);
+    nc[0] = (nc[0] === "ı" ? "i" : nc[0]) + comb;
+    next.str = nc.join("").normalize("NFC");
+  }
+  for (const it of items) {
+    if (/cmex/i.test(it.family || "") && Array.from(it.str).length === 1 && CMEX[it.str]) { it.str = CMEX[it.str]; it.cmex = true; continue; }
+    const chars = Array.from(it.str);
+    if (!chars.some((c) => MATH_ALNUM.test(c))) continue;
+    // duplicação: toda sequência de letras matemáticas iguais tem tamanho par
+    const runs = [];
+    for (const c of chars) { const r = runs[runs.length - 1]; if (r && r.c === c) r.n++; else runs.push({ c, n: 1 }); }
+    const mathRuns = runs.filter((r) => MATH_ALNUM.test(r.c));
+    if (mathRuns.every((r) => r.n % 2 === 0)) it.str = runs.map((r) => r.c.repeat(MATH_ALNUM.test(r.c) ? r.n / 2 : r.n)).join("");
+  }
+  // acentos soltos: entram depois da letra que fica embaixo deles
+  for (let i = items.length - 1; i >= 0; i--) {
+    const mark = items[i], t = mark.str.trim();
+    const combining = COMBINING_ONLY.test(mark.str);
+    const spacing = !combining && SPACING_ACCENT[t] && mark.width < mark.size;
+    if (!combining && !spacing) continue;
+    const x = mark.x + mark.width / 2;
+    const base = items.find((b) => b !== mark && /[\p{L}\p{N}]/u.test(b.str) && x >= b.x - 1 && x <= b.x + b.width + 1 &&
+      Math.abs(b.baseline - mark.baseline) < Math.max(b.size, mark.size) * 0.6 && (combining || overlapX(b, mark) > Math.min(b.width, mark.width) * 0.4));
+    if (!base) { if (combining) mark.str = t; continue; }
+    const chars = Array.from(base.str);
+    let k = Math.min(chars.length - 1, Math.max(0, Math.floor(((x - base.x) / (base.width || 1)) * chars.length)));
+    while (k > 0 && !chars[k].trim()) k--; // nunca em cima de um espaço
+    chars[k] += combining ? t : SPACING_ACCENT[t];
+    base.str = chars.join("").normalize("NFC");
+    items.splice(i, 1);
+  }
+  // linha de referência: a linha de texto normal mais próxima de uma altura y (perto de x)
+  const rowAt = (y, x, minSize) => {
+    let best = null;
+    for (const m of items) {
+      if (m.cmex || m.size < minSize || !m.str.trim() || Math.abs(m.x - x) > m.size * 15) continue;
+      if (!best || Math.abs(m.baseline - y) < Math.abs(best.baseline - y)) best = m;
+    }
+    return best && Math.abs(best.baseline - y) < best.size * 0.6 ? best : null;
+  };
+  // há uma letra maior colada à esquerda? (então o que está em cima e embaixo são índices: xᵢ², ∑ᵢⁿ)
+  const hasBase = (x, size) => items.some((m) => m.size > size * 1.15 && m.str.trim() && Math.abs(m.x + m.width - x) < 1.5);
+  // fração empilhada: um pedaço pequeno acima e outro abaixo da linha, na mesma posição
+  for (let i = 0; i < items.length; i++) {
+    const a = items[i];
+    if (!a.str.trim() || a.cmex) continue;
+    const j = items.findIndex((b) => b !== a && b.str.trim() && !b.cmex && b.baseline - a.baseline > Math.max(a.size, b.size) * 0.5 &&
+      b.baseline - a.baseline < Math.max(a.size, b.size) * 2 && overlapX(a, b) > Math.min(a.width, b.width) * 0.6);
+    if (j < 0) continue;
+    const b = items[j];
+    const ref = rowAt((a.baseline + b.baseline) / 2, a.x, Math.max(a.size, b.size) * 1.1);
+    if (!ref || a.baseline > ref.baseline - ref.size * 0.15 || b.baseline < ref.baseline + ref.size * 0.05) continue;
+    if (hasBase(Math.min(a.x, b.x), Math.max(a.size, b.size))) continue;
+    const wrap = (t) => (/^[\p{L}\p{N}.]+$/u.test(t.trim()) ? t.trim() : `(${t.trim()})`);
+    Object.assign(a, { str: `${wrap(a.str)}/${wrap(b.str)}`, x: Math.min(a.x, b.x), width: Math.max(a.x + a.width, b.x + b.width) - Math.min(a.x, b.x), baseline: ref.baseline, size: ref.size, fraction: true });
+    items.splice(j, 1);
+    if (j < i) i--;
+  }
+  // símbolo grande (somatório, raiz): o desenho fica pendurado abaixo da linha de base; volta para a
+  // linha de texto mais próxima do centro dele
+  for (const it of items) if (it.cmex) { const ref = rowAt(it.baseline + it.size * 0.5, it.x, it.size * 0.9); if (ref) it.baseline = ref.baseline; }
+  // subscrito/sobrescrito: letra menor logo depois de uma maior (ou de um somatório), um pouco
+  // abaixo/acima da linha; o que vem colado num subscrito, do mesmo tamanho e altura, também é
+  const original = new Map(items.map((it) => [it, it.baseline]));
+  const ordered = items.filter((it) => it.str.trim()).sort((a, b) => a.x - b.x);
+  for (const it of ordered) {
+    const main = ordered.find((m) => m !== it && !m.script && !m.fraction && it.size <= m.size * 0.85 && it.size >= m.size * 0.45 &&
+      Math.abs(original.get(it) - m.baseline) < m.size * 0.75 && it.x >= m.x + m.width - m.size * 0.15 && it.x <= m.x + m.width + m.size * 0.4);
+    if (main) {
+      const shift = original.get(it) - main.baseline;
+      if (shift > main.size * 0.1) it.script = "sub";
+      else if (shift < -main.size * 0.2) it.script = "sup";
+      if (it.script) { it.baseline = main.baseline; continue; }
+    }
+    const prev = ordered.find((p) => p.script && Math.abs(p.x + p.width - it.x) < 1 && Math.abs(p.size - it.size) < 0.5 && Math.abs(original.get(p) - original.get(it)) < 1);
+    if (prev) { it.script = prev.script; it.baseline = prev.baseline; }
+  }
+}
+
+/*
+ * Parênteses, colchetes e barras de fórmulas do Office: o PDF do Word/PowerPoint grava esses
+ * símbolos como espaço (ou nem grava). O jeito de saber qual é cada um é olhar o desenho: a página
+ * é desenhada (só a faixa das fórmulas importa) e cada traço alto e fino perto da fórmula é
+ * classificado pela forma.
+ */
+const MATH_FONT = /math/i;
+const isOfficeMathGap = (it) => MATH_FONT.test(it.family || "") && it.str.includes(" ");
+
+async function fixDelimiters(page, items, marks = []) {
+  const scale = 2.5;
+  const viewport = page.getViewport({ scale });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: ctx, viewport }).promise;
+
+  // trechos de fórmula: pedaços em fonte de fórmula na mesma linha, um perto do outro
+  const math = items.filter((it) => MATH_FONT.test(it.family || "") && !it.script).sort((a, b) => a.baseline - b.baseline || a.x - b.x);
+  const bands = [];
+  for (const it of math) {
+    const b = bands.find((g) => Math.abs(g.baseline - it.baseline) < it.size * 0.3 && it.x < g.x1 + it.size * 3 && it.x + it.width > g.x0 - it.size * 3);
+    if (b) { b.x0 = Math.min(b.x0, it.x); b.x1 = Math.max(b.x1, it.x + it.width); b.size = Math.max(b.size, it.size); }
+    else bands.push({ baseline: it.baseline, size: it.size, x0: it.x, x1: it.x + it.width });
+  }
+  const done = new Set(); // traço já usado (as faixas de linhas vizinhas se sobrepõem)
+  for (const band of bands) {
+    const s = band.size;
+    const X0 = Math.max(0, Math.floor((band.x0 - s) * scale)), X1 = Math.min(canvas.width, Math.ceil((band.x1 + s) * scale));
+    const Y0 = Math.max(0, Math.floor((band.baseline - s * 1.6) * scale)), Y1 = Math.min(canvas.height, Math.ceil((band.baseline + s * 0.8) * scale)); // colchetes grandes passam da linha
+    const W = X1 - X0, H = Y1 - Y0;
+    if (W < 4 || H < 4) continue;
+    const { data } = ctx.getImageData(X0, Y0, W, H);
+    // fundo: o tom mais comum; tinta: o que é bem diferente dele
+    const counts = new Map();
+    for (let i = 0; i < data.length; i += 16) { const k = (data[i] >> 4) << 8 | (data[i + 1] >> 4) << 4 | data[i + 2] >> 4; counts.set(k, (counts.get(k) || 0) + 1); }
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const bg = [(top >> 8) * 16 + 8, ((top >> 4) & 15) * 16 + 8, (top & 15) * 16 + 8];
+    const ink = new Uint8Array(W * H);
+    for (let p = 0; p < W * H; p++) {
+      const i = p * 4;
+      ink[p] = Math.hypot(data[i] - bg[0], data[i + 1] - bg[1], data[i + 2] - bg[2]) > 110 ? 1 : 0;
+    }
+    // pedaços de tinta ligados
+    const seen = new Uint8Array(W * H);
+    for (let p0 = 0; p0 < ink.length; p0++) {
+      if (!ink[p0] || seen[p0]) continue;
+      const stack = [p0], px = [];
+      seen[p0] = 1;
+      while (stack.length) {
+        const p = stack.pop(); px.push(p);
+        const x = p % W, y = (p - x) / W;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const q = ny * W + nx;
+          if (ink[q] && !seen[q]) { seen[q] = 1; stack.push(q); }
+        }
+      }
+      let minX = W, maxX = 0, minY = H, maxY = 0;
+      for (const p of px) { const x = p % W, y = (p - x) / W; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+      const w = maxX - minX + 1, h = maxY - minY + 1;
+      if (h < s * scale * 0.85 || w > s * scale * 0.4 || h / w < 2.5) continue; // não é alto e fino
+      if (minY === 0 || maxY === H - 1) continue; // cortado pela faixa: é de outra linha
+      const cy = Y0 / scale + (minY + maxY) / 2 / scale;
+      if (cy < band.baseline - s * 0.8 || cy > band.baseline + s * 0.2) continue; // centro fora desta linha
+      const key = `${X0 + minX},${Y0 + minY}`;
+      if (done.has(key)) continue;
+      const sym = delimiterShape(px, W, minX, minY, w, h);
+      if (!sym) continue;
+      done.add(key);
+      placeDelimiter(items, sym, (X0 + minX) / scale, w / scale, band);
+      marks.push({ x0: (X0 + minX) / scale, x1: (X0 + maxX + 1) / scale, top: (Y0 + minY) / scale, bottom: (Y0 + maxY + 1) / scale });
+    }
+  }
+}
+
+/** "(", ")", "[", "]" ou "|" pela forma do traço; null se não parecer nenhum. */
+function delimiterShape(px, W, minX, minY, w, h) {
+  // em cada faixa de linhas (topo, meio, base): a parte mais larga da tinta
+  const zone = (from, to) => {
+    let best = null;
+    const lo = new Map(), hi = new Map();
+    for (const p of px) {
+      const x = p % W, y = (p - x) / W - minY;
+      if (y < from * h || y > to * h) continue;
+      lo.set(y, Math.min(lo.get(y) ?? Infinity, x)); hi.set(y, Math.max(hi.get(y) ?? -Infinity, x));
+    }
+    for (const [y, l] of lo) { const span = hi.get(y) - l + 1; if (!best || span > best.span) best = { span, c: (l + hi.get(y)) / 2 - minX }; }
+    return best;
+  };
+  const t = zone(0, 0.15), m = zone(0.45, 0.55), b = zone(0.85, 1);
+  if (!t || !m || !b) return null;
+  if (w <= Math.max(3, h * 0.12) && Math.abs(t.c - b.c) <= Math.max(1.5, w * 0.5)) return "|";
+  // colchete: pontas retas em cima e embaixo, haste de um lado só
+  if (t.span >= w * 0.7 && b.span >= w * 0.7 && m.span <= w * 0.5) return m.c < w / 2 ? "[" : "]";
+  // parêntese: o meio fica para um lado das pontas
+  const tol = w * 0.18;
+  if (m.c < t.c - tol && m.c < b.c - tol) return "(";
+  if (m.c > t.c + tol && m.c > b.c + tol) return ")";
+  return null;
+}
+
+/** Põe o símbolo no lugar do espaço que está naquela posição, ou cria um pedaço novo. */
+function placeDelimiter(items, sym, x0, width, band) {
+  const x = x0 + width / 2;
+  let best = null, bestDist = band.size * 0.35;
+  for (const it of items) {
+    if (!MATH_FONT.test(it.family || "") || Math.abs(it.baseline - band.baseline) > band.size * 0.6) continue;
+    const chars = Array.from(it.str), w = (it.width || 0) / Math.max(1, chars.length);
+    chars.forEach((c, k) => {
+      if (c !== " ") return;
+      const d = Math.abs(it.x + w * (k + 0.5) - x);
+      if (d < bestDist) { bestDist = d; best = { it, k }; }
+    });
+  }
+  if (best) {
+    const chars = Array.from(best.it.str);
+    chars[best.k] = sym;
+    best.it.str = chars.join("");
+    // o pedaço era só o "espaço" (às vezes o do índice, menor e mais baixo): fica com a posição do desenho e o tamanho da fórmula
+    if (chars.length === 1) Object.assign(best.it, { x: x0, width, baseline: band.baseline, size: band.size, script: null });
+    return;
+  }
+  const ref = items.find((it) => MATH_FONT.test(it.family || "") && Math.abs(it.baseline - band.baseline) < band.size * 0.3) || {};
+  items.push({ ...ref, str: sym, x: x0, width, baseline: band.baseline, size: band.size, script: null, link: null });
 }
 
 /* ----------------------------------------------------------------------------------------- */
 /* 2. Montar linhas e "segmentos" (blocos de texto separados por um vão grande na linha)      */
 /* ----------------------------------------------------------------------------------------- */
 
-const sameStyle = (a, b) => a.bold === b.bold && a.italic === b.italic && a.mono === b.mono && a.link === b.link;
+const sameStyle = (a, b) => a.bold === b.bold && a.italic === b.italic && a.mono === b.mono && a.link === b.link && (a.script || null) === (b.script || null);
 
 function pushRun(runs, text, style) {
   const last = runs[runs.length - 1];
   if (last && sameStyle(last, style)) last.text += text;
-  else runs.push({ text, bold: style.bold, italic: style.italic, mono: style.mono, link: style.link });
+  else runs.push({ text, bold: style.bold, italic: style.italic, mono: style.mono, link: style.link, script: style.script || null });
 }
 
 function makeSegment(items) {
@@ -314,6 +578,22 @@ function detectTable(lines, start) {
 /* 6. Formatação de texto (negrito, itálico, código, links)                                   */
 /* ----------------------------------------------------------------------------------------- */
 
+const SUB = { 0: "₀", 1: "₁", 2: "₂", 3: "₃", 4: "₄", 5: "₅", 6: "₆", 7: "₇", 8: "₈", 9: "₉", "+": "₊", "-": "₋", "−": "₋", "=": "₌", "(": "₍", ")": "₎",
+  a: "ₐ", e: "ₑ", h: "ₕ", i: "ᵢ", j: "ⱼ", k: "ₖ", l: "ₗ", m: "ₘ", n: "ₙ", o: "ₒ", p: "ₚ", r: "ᵣ", s: "ₛ", t: "ₜ", u: "ᵤ", v: "ᵥ", x: "ₓ" };
+const SUP = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹", "+": "⁺", "-": "⁻", "−": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
+  a: "ᵃ", b: "ᵇ", c: "ᶜ", d: "ᵈ", e: "ᵉ", f: "ᶠ", g: "ᵍ", h: "ʰ", i: "ⁱ", j: "ʲ", k: "ᵏ", l: "ˡ", m: "ᵐ", n: "ⁿ", o: "ᵒ", p: "ᵖ", r: "ʳ", s: "ˢ", t: "ᵗ", u: "ᵘ", v: "ᵛ", w: "ʷ", x: "ˣ", y: "ʸ", z: "ᶻ", T: "ᵀ" };
+
+/** Letras de fórmula (𝑓, 𝑥, 𝛿) viram letras comuns no Markdown: dá para ler e pesquisar. */
+const plainMath = (text) => text.replace(/[\u{1D400}-\u{1D7FF}]/gu, (c) => c.normalize("NFKC")).normalize("NFC");
+
+/** xᵢ, x²: com os caracteres Unicode quando existem para todas as letras; senão <sub>/<sup>. */
+function scriptText(text, kind) {
+  const map = kind === "sub" ? SUB : SUP;
+  const chars = Array.from(text);
+  if (chars.every((c) => map[c])) return chars.map((c) => map[c]).join("");
+  return `<${kind}>${text}</${kind}>`;
+}
+
 function formatRuns(runs, { plainBold = false, escapeStart = false } = {}) {
   // espaços soltos herdam o estilo do vizinho, para não gerar "**a** **b**"
   const merged = [];
@@ -326,8 +606,9 @@ function formatRuns(runs, { plainBold = false, escapeStart = false } = {}) {
   let out = "";
   for (const r of merged) {
     const lead = r.text.match(/^\s*/)[0], trail = r.text.match(/\s*$/)[0];
-    let core = r.text.trim();
+    let core = plainMath(r.text.trim());
     if (!core) { out += r.text; continue; }
+    if (r.script) { out += lead + scriptText(core, r.script) + trail; continue; }
     if (r.mono) {
       const ticks = core.includes("`") ? "``" : "`";
       core = `${ticks}${core}${ticks}`;

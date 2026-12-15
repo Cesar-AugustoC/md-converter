@@ -29,17 +29,19 @@ const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships
 /* Texto ------------------------------------------------------------------------------------------ */
 
 function rPr(r, fallbackColor, scale, tag = "a:rPr") {
-  const sz = clamp(Math.round((r.size || 12) * scale * 100), 100, 400000);
+  // subscrito/sobrescrito: o PowerPoint já diminui a letra, então o tamanho volta ao da linha
+  const sz = clamp(Math.round((r.size || 12) * (r.script ? 1.5 : 1) * scale * 100), 100, 400000);
   const color = r.color || fallbackColor || "000000";
   const font = r.family ? `<a:latin typeface="${esc(r.family)}"/><a:cs typeface="${esc(r.family)}"/>` : "";
-  return `<${tag} lang="pt-BR" sz="${sz}"${r.bold ? ' b="1"' : ""}${r.italic ? ' i="1"' : ""} dirty="0"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill>${font}</${tag}>`;
+  const base = r.script && tag === "a:rPr" ? ` baseline="${r.script === "sub" ? -25000 : 30000}"` : "";
+  return `<${tag} lang="pt-BR" sz="${sz}"${r.bold ? ' b="1"' : ""}${r.italic ? ' i="1"' : ""}${base} dirty="0"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill>${font}</${tag}>`;
 }
 
 function runsXml(runs, fallbackColor, scale) {
   const merged = [];
   for (const r of runs) {
     const prev = merged[merged.length - 1];
-    if (prev && prev.family === r.family && prev.size === r.size && prev.bold === r.bold && prev.italic === r.italic && (prev.color || fallbackColor) === (r.color || fallbackColor)) prev.text += r.text;
+    if (prev && prev.family === r.family && prev.size === r.size && prev.bold === r.bold && prev.italic === r.italic && prev.script === r.script && (prev.color || fallbackColor) === (r.color || fallbackColor)) prev.text += r.text;
     else merged.push({ ...r });
   }
   return merged.filter((r) => r.text).map((r) => `<a:r>${rPr(r, fallbackColor, scale)}<a:t>${esc(r.text)}</a:t></a:r>`).join("");
