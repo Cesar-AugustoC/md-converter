@@ -144,7 +144,14 @@ export function buildLines(page) {
     for (let k = 1; k < its.length; k++) {
       const prev = groups[groups.length - 1];
       const end = Math.max(...prev.map((i) => i.x + i.width));
-      if (its[k].x - end > Math.max(row.size * 1.8, 9)) groups.push([its[k]]);
+      // o vão é medido pelo tamanho das letras vizinhas (não pela maior da linha: um título grande
+      // na mesma altura não pode juntar duas colunas de letra pequena), e uma coluna começa depois
+      // de 1,5 letra de vão (entre palavras o vão é ~0,3)
+      // (em letra de código o espaço é largo: "1  require(...)" é número de linha, não coluna)
+      const last = prev[prev.length - 1];
+      const near = Math.max(last.size, its[k].size);
+      const factor = last.mono || its[k].mono ? 1.8 : 1.5;
+      if (its[k].x - end > Math.max(near * factor, 9)) groups.push([its[k]]);
       else prev.push(its[k]);
     }
     let segments = groups.map(makeSegment).filter((s) => s.text);

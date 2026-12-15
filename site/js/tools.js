@@ -1,6 +1,6 @@
 // Catálogo das ferramentas: o que cada uma aceita, que opções mostra e o que faz.
 
-import { ensureText, pdfToExcelLayout, pdfToWordLayout, produce, readFile } from "./formats.js";
+import { ensureText, pdfToExcelLayout, pdfToPptxLayout, pdfToWordLayout, produce, readFile } from "./formats.js";
 import { addPageNumbers, addWatermark, assemble, imagesToPdfDoc, parseRanges, rasterizePdf } from "./pdftools.js";
 import { loadImage } from "./readers/image.js";
 import { canvasToBlob } from "./writers/image.js";
@@ -299,6 +299,25 @@ export const TOOLS = [
       }
       const out = await bundle(results, "convertidos-docx.zip");
       return notes.length ? { ...out, info: notes.join(" · ") } : out;
+    },
+  },
+  {
+    id: "pdf-para-powerpoint", cat: "de-pdf", icon: "slides", title: "PDF para PowerPoint",
+    desc: "Transforme cada página do PDF num slide editável, com textos, imagens e cores no mesmo lugar.",
+    accept: PDF, multiple: true, workspace: "files", action: "Converter para PowerPoint",
+    note: "O texto vira caixas de texto editáveis com a mesma fonte, tamanho e cor. Figuras viram imagens soltas, e o desenho de fundo (cores, faixas, linhas) fica como fundo do slide.",
+    async run(ctx) {
+      const results = [];
+      const scanned = [];
+      for (const [i, f] of ctx.files.entries()) {
+        const tag = ctx.files.length > 1 ? `(${i + 1}/${ctx.files.length}) ` : "";
+        ctx.progress(`${tag}lendo ${f.file.name}…`);
+        const r = await pdfToPptxLayout(f.file, (m) => ctx.progress(tag + m));
+        if (r.scanned) scanned.push(f.file.name);
+        results.push(r);
+      }
+      const out = await bundle(results, "apresentacoes.zip");
+      return scanned.length ? { ...out, info: `${scanned.join(", ")}: parece escaneado, então as páginas entraram como imagem (use o OCR para tirar o texto)` } : out;
     },
   },
   {

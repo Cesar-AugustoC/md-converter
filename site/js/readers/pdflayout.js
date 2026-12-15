@@ -336,7 +336,10 @@ async function analyzePage(page, OPS, { imageScale = 2, background = false } = {
       tables.set(b.tableId, { x0: Math.min(t.x0, b.x0), x1: Math.max(t.x1, b.x1), top: Math.min(t.top, b.top), bottom: Math.max(t.bottom, b.bottom) });
     }
     const pad = (t) => ({ x0: t.x0 - 4, x1: t.x1 + 4, top: t.top - 4, bottom: t.bottom + 4 });
-    result.background = await backgroundLayer(page, data.width, data.height, figures, [...tables.values()].map(pad));
+    // no Word as tabelas viram tabelas de verdade (sai do fundo); nos slides o texto das células fica
+    // em caixas soltas, então as linhas e cores da tabela continuam no fundo
+    const blank = background === "slides" ? [] : [...tables.values()].map(pad);
+    result.background = await backgroundLayer(page, data.width, data.height, figures, blank);
   }
   return result;
 }

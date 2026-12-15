@@ -15,12 +15,23 @@ Não precisa instalar nada. A conversão acontece no seu navegador, e os arquivo
 | Organizar PDF | Juntar PDF, Dividir PDF (página a página, por intervalos ou a cada N páginas), Remover páginas, Extrair páginas, Organizar PDF (arrastar, girar e apagar páginas, misturando vários PDFs) |
 | Otimizar | Comprimir PDF (leve, recomendada, máxima, ou páginas como imagem), OCR de PDF escaneado e fotos |
 | Converter para PDF | Word, PowerPoint, Excel, JPG/imagens, HTML e Markdown para PDF |
-| Converter de PDF | PDF para Word e Excel (a página inteira, no layout original), JPG/PNG e texto |
+| Converter de PDF | PDF para Word, PowerPoint e Excel (a página inteira, no layout original), JPG/PNG e texto |
 | Editar PDF | Girar, Numerar páginas, Marca d'água |
 | Markdown e texto | Qualquer arquivo para Markdown, Markdown para Word/HTML/PDF, Conversor universal (qualquer formato, com prévia e edição) |
 | Imagens | Converter (JPG/PNG/WebP), Comprimir, Redimensionar |
 
 Cada ferramenta segue o mesmo fluxo: escolher ou arrastar os arquivos → ver as miniaturas e ajustar as opções → baixar. Na tela final dá para **continuar com o arquivo gerado** em outra ferramenta (por exemplo, juntar e depois comprimir), sem baixar e enviar de novo.
+
+### PDF para PowerPoint
+
+Cada página vira um slide editável, do tamanho da página (se o PDF misturar tamanhos, as outras páginas são encaixadas no slide).
+
+- **Texto**: cada bloco vira uma caixa de texto no mesmo lugar, com a fonte, o tamanho, o negrito, o itálico, a cor, o alinhamento e o espaçamento entre linhas do PDF. Listas com "•" viram marcadores de verdade do PowerPoint, com o mesmo recuo.
+- **Figuras** (fotos, gráficos, ícones) viram imagens soltas, que dá para mover e redimensionar. Imagens repetidas (o logo em todo slide) entram uma vez só no arquivo.
+- **Fundo**: cores, faixas, caixas atrás de títulos e linhas de tabela ficam como fundo do slide, no lugar e sem atrapalhar a edição.
+- **PDF escaneado**: a página entra como uma imagem só (para tirar o texto, use o OCR).
+
+Limites: fórmulas matemáticas saem bagunçadas, e a cor de cada palavra em código colorido (realce de sintaxe) se perde.
 
 ### PDF para Excel "fiel"
 
@@ -76,7 +87,7 @@ Usa a mesma leitura de layout, mas monta um documento que continua editável:
 
 | Entrada | Pode virar |
 |---|---|
-| PDF (inclusive escaneado, com OCR) | Word e Excel **igual ao PDF** (mesmos motores das ferramentas), Word só com o texto, Excel só com as tabelas, Markdown, HTML, TXT, CSV, imagens PNG/JPG das páginas |
+| PDF (inclusive escaneado, com OCR) | Word, PowerPoint e Excel **igual ao PDF** (mesmos motores das ferramentas), Word só com o texto, Excel só com as tabelas, Markdown, HTML, TXT, CSV, imagens PNG/JPG das páginas |
 | Word (.docx, .doc), ODT, RTF, PowerPoint (.pptx, .ppt), ODP | PDF **igual ao original** (LibreOffice), outro formato do Office (docx ↔ odt, pptx ↔ odp), PDF simples, Markdown, Word, HTML, TXT, Excel/CSV (tabelas) |
 | Excel (.xlsx, .xls), ODS | PDF **igual ao original**, xlsx ↔ ods, Markdown, CSV, JSON, Word, HTML, TXT |
 | CSV, TSV, EPUB | Markdown, Excel, CSV, JSON, PDF, Word, HTML, TXT |
@@ -202,6 +213,7 @@ site/                   # versão online (HTML + JavaScript, publicada no GitHub
 ├── js/tools.js         # catálogo das ferramentas (opções e o que cada uma faz)
 ├── js/readers/pdflayout.js  # análise de layout do PDF (blocos, fontes, cores, figuras)
 ├── js/writers/layoutsheet.js # layout -> Excel com células mescladas, estilos e imagens
+├── js/writers/layoutpptx.js  # layout -> PowerPoint com caixas de texto, marcadores, imagens e fundo
 ├── js/writers/layoutdoc.js  # layout -> Word com posições, estilos, tabelas, imagens e fundo
 ├── js/pdftools.js      # edição de PDF com pdf-lib: juntar, dividir, girar, numerar, marca d'água
 ├── js/pdfcompress.js   # compressão: imagens na resolução em que aparecem, duplicatas, limpeza

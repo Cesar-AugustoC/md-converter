@@ -151,8 +151,8 @@ export async function outputsFor(item) {
   let list;
   if (item.kind === "image") list = ["png", "jpg", "webp", "pdf", "md", "docx", "txt"];
   else if (item.ext === "pdf") {
-    list = ["md", "docx", "docxtexto", "xlsx", "html", "txt"];
-    if ((await markdownTables(item.markdown)).length) list.splice(4, 0, "xlsxtabelas"), list.push("csv");
+    list = ["md", "docx", "docxtexto", "pptx", "xlsx", "html", "txt"];
+    if ((await markdownTables(item.markdown)).length) list.splice(list.indexOf("xlsx") + 1, 0, "xlsxtabelas"), list.push("csv");
     list.push("png", "jpg");
   } else if (item.kind === "sheet") list = ["md", "xlsx", "csv", "json", "pdf", "docx", "html", "txt"];
   else {
@@ -169,7 +169,7 @@ export async function outputsFor(item) {
   return list.filter((o) => o !== same || item.kind === "sheet" && o === "md").map((id) => ({
     id, ...OUTPUTS[id],
     ...(engine(id) && { label: `${OUTPUTS[id].label} · igual ao original (LibreOffice)` }),
-    ...(item.ext === "pdf" && (id === "docx" || id === "xlsx") && { label: `${OUTPUTS[id].label} · igual ao PDF` }),
+    ...(item.ext === "pdf" && ["docx", "xlsx", "pptx"].includes(id) && { label: `${OUTPUTS[id].label} · igual ao PDF` }),
   }));
 }
 
@@ -191,6 +191,28 @@ export async function pdfToWordLayout(file, onProgress = () => {}) {
   onProgress("montando o documento…");
   const { layoutToDocx } = await import("./writers/layoutdoc.js");
   return { blob: await layoutToDocx(pages, { title: name }), filename: `${name}.docx` };
+}
+
+/** PDF -> PowerPoint: cada página vira um slide, com o texto em caixas editáveis. */
+export async function pdfToPptxLayout(file, onProgress = () => {}) {
+  const name = baseName(file.name);
+  const { pdfToLayout } = await import("./readers/pdflayout.js");
+  const { layoutToPptx } = await import("./writers/layoutpptx.js");
+  const pages = await pdfToLayout(await file.arrayBuffer(), { onProgress, background: "slides" });
+  // página sem texto (escaneada): entra como uma imagem só da página inteira, e não em pedaços
+  const textless = pages.map((p) => p.blocks.reduce((m, b) => m + b.text.length, 0) < 20);
+  if (textless.some(Boolean)) {
+    const { pdfToImages } = await import("./readers/pdf.js");
+    const shots = await pdfToImages(await file.arrayBuffer(), { type: "image/jpeg", quality: 0.85, onProgress });
+    pages.forEach((p, i) => {
+      if (!textless[i]) return;
+      p.images = [{ x0: 0, x1: p.width, top: 0, bottom: p.height, blob: shots[i] }];
+      p.blocks = []; p.background = null;
+    });
+  }
+  onProgress("montando os slides…");
+  const chars = pages.reduce((n, p) => n + p.blocks.reduce((m, b) => m + b.text.length, 0), 0);
+  return { blob: await layoutToPptx(pages, { title: name }), filename: `${name}.pptx`, scanned: chars < 20 * pages.length };
 }
 
 /** PDF -> Excel com textos, tabelas e imagens nas mesmas posições. */
@@ -222,6 +244,7 @@ export async function produce(item, out, onProgress = () => {}) {
 
   if (item.ext === "pdf" && out === "docx") return pdfToWordLayout(item.file, onProgress);
   if (item.ext === "pdf" && out === "xlsx") return pdfToExcelLayout(item.file, onProgress);
+  if (item.ext === "pdf" && out === "pptx") return pdfToPptxLayout(item.file, onProgress);
   const family = OFFICE_FAMILY[item.ext];
   if (family && (out === "pdf" || ["docx", "xlsx", "pptx", "odt", "ods", "odp"].includes(out) && OFFICE_OUTPUTS[family].includes(out))) {
     const { officeConvert, officeEngineSupported } = await import("./office.js");
