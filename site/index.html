@@ -30,11 +30,38 @@
     if (!window.appReady) window.showAppError("O site não terminou de carregar. Atualize a página (Ctrl+F5). Se continuar, teste em outro navegador ou desative extensões que bloqueiam scripts.");
   }, 10000);
 </script>
+<script>
+  // Tema claro/escuro: aplica antes de desenhar a página (sem "piscar"). Sem escolha salva, segue o sistema.
+  (function () {
+    var KEY = "md-theme", root = document.documentElement, mq = window.matchMedia && matchMedia("(prefers-color-scheme: dark)");
+    function saved() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+    function apply() {
+      var t = saved() || (mq && mq.matches ? "dark" : "light");
+      root.setAttribute("data-theme", t);
+      var b = document.getElementById("theme-btn");
+      if (b) {
+        var dark = t === "dark";
+        b.setAttribute("aria-pressed", String(dark));
+        b.setAttribute("aria-label", dark ? "Mudar para o modo claro" : "Mudar para o modo escuro");
+        b.title = b.getAttribute("aria-label");
+      }
+    }
+    window.toggleTheme = function () {
+      var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      try { localStorage.setItem(KEY, next); } catch (e) {}
+      apply();
+    };
+    if (mq) (mq.addEventListener ? mq.addEventListener("change", apply) : mq.addListener(apply));
+    apply();
+    document.addEventListener("DOMContentLoaded", apply);
+  })();
+</script>
 <style>
   /* Visual "terminal amigável": monoespaçada nos títulos e comandos, bordas grossas, cantos retos,
      sombras sólidas. Paleta Natural & Sophisticated: Wine Red #7F011F, Light Sand #F5EBD0,
      Soft Charcoal #302A2A, Sage Green #A3A98B, Muted Gold #C6A15B, Slate Blue #526B7A. */
   :root {
+    color-scheme: light;
     --bg: #f5ebd0; --panel: #fffaf0; --ink: #302a2a; --muted: #6b6158; --line: #302a2a; --soft-line: #d9c9a3;
     --accent: #7f011f; --accent-hover: #5f0017; --accent-text: #7f011f; --on-accent: #fffaf0;
     --accent-soft: #f3dcd3; --ok: #4f5a3a; --ok-soft: #e4e6d4; --err: #a3121b; --code: #2b2525; --code-ink: #f5ebd0;
@@ -45,15 +72,15 @@
     --c-organizar: #7f011f; --c-otimizar: #4f5a3a; --c-para-pdf: #8a6a2a; --c-de-pdf: #526b7a;
     --c-editar: #7a3048; --c-markdown: #302a2a; --c-imagens: #5d7380;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #171313; --panel: #221d1d; --ink: #f5ebd0; --muted: #b3a892; --line: #f5ebd0; --soft-line: #4a4040;
-      --accent: #9b0a2b; --accent-hover: #b5173a; --accent-text: #e7b866; --on-accent: #fffaf0;
-      --accent-soft: #3a1f25; --ok: #b7bd9c; --ok-soft: #2c3024; --err: #ff8f86; --code: #0f0c0c;
-      --shadow: 4px 4px 0 #000; --shadow-lg: 6px 6px 0 #000;
-      --c-markdown: #6f645b; --c-organizar: #a3142f;
+  /* modo escuro: o script no <head> põe data-theme="dark" (escolha salva ou a do sistema) */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #171313; --panel: #221d1d; --ink: #f5ebd0; --muted: #b3a892; --line: #f5ebd0; --soft-line: #4a4040;
+    --accent: #9b0a2b; --accent-hover: #b5173a; --accent-text: #e7b866; --on-accent: #fffaf0;
+    --accent-soft: #3a1f25; --ok: #b7bd9c; --ok-soft: #2c3024; --err: #ff8f86; --code: #0f0c0c;
+    --shadow: 4px 4px 0 #000; --shadow-lg: 6px 6px 0 #000;
+    --c-markdown: #6f645b; --c-organizar: #a3142f;
     }
-  }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--sans); }
@@ -72,11 +99,20 @@
   .topbar-in { max-width: 1200px; margin: 0 auto; padding: 0 20px; height: 58px; display: flex; align-items: center; gap: 24px; }
   .logo { font: 800 18px var(--mono); text-decoration: none; white-space: nowrap; letter-spacing: -.5px; }
   .logo b { color: var(--accent-text); }
-  .topnav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin-right: -20px; padding-right: 20px; }
+  .topnav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; min-width: 0; }
   .topnav::-webkit-scrollbar { display: none; }
   .topnav a { font: 600 13px var(--mono); text-decoration: none; padding: 7px 10px; white-space: nowrap; border: 2px solid transparent; }
   .topnav a:hover { border-color: var(--line); }
   .topnav a.on { background: var(--ink); color: var(--bg); }
+
+  .theme-btn { flex: none; margin-left: auto; width: 38px; height: 38px; display: grid; place-items: center; padding: 0;
+    background: var(--panel); border: 2px solid var(--line); box-shadow: 2px 2px 0 var(--line); cursor: pointer; }
+  @media (hover: hover) { .theme-btn:hover { background: var(--accent-soft); } }
+  .theme-btn:active { transform: translate(2px, 2px); box-shadow: none; }
+  .theme-btn svg { width: 18px; height: 18px; }
+  .theme-btn .moon, :root[data-theme="dark"] .theme-btn .sun { display: block; }
+  .theme-btn .sun, :root[data-theme="dark"] .theme-btn .moon { display: none; }
+  :root[data-theme="dark"] .theme-btn { box-shadow: 2px 2px 0 #000; }
 
   main { max-width: 1200px; margin: 0 auto; padding: 0 20px 72px; }
   #app-error { background: var(--accent-soft); border: 2px solid var(--err); padding: 12px 16px; margin-top: 18px; box-shadow: var(--shadow); }
@@ -300,7 +336,8 @@
     body { font-size: 15px; }
     main { padding: 0 14px 64px; }
     .topbar-in { padding: 0 14px; gap: 14px; height: 54px; }
-    .topnav { margin-right: -14px; padding-right: 14px; }
+    .topnav { margin-right: 0; padding-right: 0; }
+    .theme-btn { width: 36px; height: 36px; }
     .term { margin: 20px 0 18px; box-shadow: var(--shadow); }
     .term-body { padding: 18px 16px 20px; }
     .term h1 { letter-spacing: -1px; }
@@ -346,6 +383,10 @@
       <a href="#/para-markdown">→markdown</a>
       <a href="#/converter">conversor</a>
     </nav>
+    <button type="button" id="theme-btn" class="theme-btn" onclick="toggleTheme()" aria-label="Mudar para o modo escuro" aria-pressed="false">
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><rect x="8" y="8" width="8" height="8"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></svg>
+    </button>
   </div>
 </header>
 
@@ -488,7 +529,7 @@
 
   <footer>
     <div>&gt; seus arquivos não são enviados para nenhum servidor: tudo acontece no seu navegador.</div>
-    <div><a href="https://github.com/Cesar-AugustoC/md-converter">código no GitHub</a> · <span id="version">v3.1</span></div>
+    <div><a href="https://github.com/Cesar-AugustoC/md-converter">código no GitHub</a> · <span id="version">v3.2</span></div>
   </footer>
 </main>
 <div class="dropzone-hint" id="drop-hint" hidden>Solte os arquivos aqui</div>
