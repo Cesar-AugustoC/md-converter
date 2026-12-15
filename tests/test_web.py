@@ -27,10 +27,11 @@ def test_convert_html(client):
     assert body["name"] == "pagina.md"
     assert body["markdown"] == "# Título\n\nOlá\n"
     assert "<h1>Título</h1>" in body["html"]
+    assert body["notes"] == []
 
 
 def test_convert_unsupported(client):
-    data = {"file": (io.BytesIO(b"x"), "foto.png")}
+    data = {"file": (io.BytesIO(b"x"), "pacote.zip")}
     res = client.post("/api/convert", data=data, content_type="multipart/form-data")
     assert res.status_code == 422
     assert "não suportado" in res.get_json()["error"]

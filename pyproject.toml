@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "md-converter"
-version = "0.1.0"
-description = "Converte documentos (PDF, DOCX, DOC, ODT, RTF, HTML, TXT) para Markdown."
+version = "0.2.0"
+description = "Converte documentos para Markdown: PDF (com colunas, tabelas, fórmulas e OCR), Word, PowerPoint, planilhas, EPUB, HTML, imagens e texto."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
@@ -16,9 +16,13 @@ dependencies = [
     "beautifulsoup4>=4.12",
     "flask>=3.0",
     "markdown>=3.5",
+    "python-pptx>=1.0",
+    "openpyxl>=3.1",
 ]
 
 [project.optional-dependencies]
+# OCR (PDF escaneado, fotos e prints): precisa também do programa Tesseract instalado
+ocr = ["pytesseract>=0.3.10", "numpy>=1.24", "pillow-heif>=0.16"]
 dev = ["pytest>=8", "python-docx>=1.1", "reportlab>=4"]
 
 [project.scripts]

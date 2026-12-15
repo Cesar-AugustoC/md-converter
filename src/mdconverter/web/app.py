@@ -17,10 +17,11 @@ from pathlib import Path, PurePath
 import markdown as md_lib
 from flask import Flask, jsonify, request, send_file, send_from_directory
 
-from ..core import SUPPORTED_EXTENSIONS, UnsupportedFormatError, convert_file
+from ..core import SUPPORTED_EXTENSIONS, UnsupportedFormatError, convert as convert_path
 
 STATIC_DIR = Path(__file__).parent / "static"
 MAX_UPLOAD_MB = 50
+FORMATS_LABEL = "PDF (até escaneado), Word, PowerPoint, Excel/CSV, EPUB, HTML, imagens, texto e código"
 
 
 def _md_name(filename: str) -> str:
@@ -38,7 +39,7 @@ def create_app() -> Flask:
 
     @app.get("/api/formats")
     def formats():
-        return jsonify(extensions=[e for e in SUPPORTED_EXTENSIONS if e != ".md"],
+        return jsonify(extensions=[e for e in SUPPORTED_EXTENSIONS if e != ".md"], label=FORMATS_LABEL,
                        max_upload_mb=MAX_UPLOAD_MB)
 
     @app.post("/api/convert")
@@ -52,14 +53,15 @@ def create_app() -> Flask:
             path = Path(tmp) / f"entrada{suffix}"
             upload.save(path)
             try:
-                markdown = convert_file(path)
+                result = convert_path(path)
             except (UnsupportedFormatError, RuntimeError) as exc:
                 return jsonify(error=str(exc)), 422
             except Exception as exc:  # arquivo corrompido, protegido por senha etc.
                 return jsonify(error=f"Não foi possível converter: {type(exc).__name__}: {exc}"), 422
 
+        markdown = result.markdown
         html = md_lib.markdown(markdown, extensions=["tables", "fenced_code", "sane_lists"])
-        return jsonify(name=_md_name(upload.filename), markdown=markdown, html=html)
+        return jsonify(name=_md_name(upload.filename), markdown=markdown, html=html, notes=result.notes)
 
     @app.post("/api/zip")
     def make_zip():

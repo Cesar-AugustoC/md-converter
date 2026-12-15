@@ -109,8 +109,8 @@ def test_odt_via_libreoffice(sample_docx, tmp_path):
 
 
 def test_unsupported(tmp_path):
-    path = tmp_path / "foto.png"
-    path.write_bytes(b"\x89PNG")
+    path = tmp_path / "pacote.zip"
+    path.write_bytes(b"PK")
     with pytest.raises(UnsupportedFormatError):
         convert_file(path)
 

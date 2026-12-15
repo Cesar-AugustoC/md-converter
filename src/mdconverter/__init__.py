@@ -1,6 +1,6 @@
-"""md-converter: converte documentos (PDF, DOCX, DOC, HTML, TXT...) para Markdown."""
+"""md-converter: converte documentos (PDF, Word, PowerPoint, planilhas, EPUB, imagens...) para Markdown."""
 
-from .core import SUPPORTED_EXTENSIONS, UnsupportedFormatError, convert_file
+from .core import SUPPORTED_EXTENSIONS, Result, UnsupportedFormatError, convert, convert_file
 
-__all__ = ["convert_file", "SUPPORTED_EXTENSIONS", "UnsupportedFormatError"]
-__version__ = "0.1.0"
+__all__ = ["convert", "convert_file", "Result", "SUPPORTED_EXTENSIONS", "UnsupportedFormatError"]
+__version__ = "0.2.0"

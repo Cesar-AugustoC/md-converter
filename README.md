@@ -137,9 +137,10 @@ Formatos antigos (.doc, .xls, .ppt) são abertos com o LibreOffice no navegador,
 
 | | Online | Versão para computador (Python) |
 |---|---|---|
-| Formatos de entrada | todos acima | PDF, DOCX, DOC, ODT, RTF, HTML, TXT |
+| Formatos de entrada | todos acima | os mesmos: PDF (inclusive escaneado), Word, PowerPoint, planilhas, EPUB, HTML, imagens, texto e código |
 | Formatos de saída | Markdown, Word, PDF, HTML, TXT, Excel, CSV, JSON, imagens | Markdown |
-| Instalação | nenhuma | `pip install .` |
+| Leitura de PDF | colunas, tabelas, listas, código, links, fórmulas, OCR | as mesmas regras do site |
+| Instalação | nenhuma | `pip install .` (OCR: `pip install ".[ocr]"` + Tesseract) |
 
 ## Versão para computador
 
@@ -148,12 +149,20 @@ Formatos antigos (.doc, .xls, .ppt) são abertos com o LibreOffice no navegador,
 Requer Python 3.10+.
 
 ```bash
-git clone https://github.com/<seu-usuario>/md-converter.git
+git clone https://github.com/Cesar-AugustoC/md-converter.git
 cd md-converter
 pip install .
 ```
 
-Para `.doc`, `.odt` e `.rtf` também é preciso o [LibreOffice](https://www.libreoffice.org/) instalado (comando `soffice` no PATH).
+Extras opcionais:
+
+- **OCR** (PDF escaneado, fotos de documento, prints, TIFF de scanner, fotos HEIC do iPhone): `pip install ".[ocr]"` e o programa [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) com o idioma português.
+  - Windows: instalador do [UB Mannheim](https://github.com/UB-Mannheim/tesseract/wiki) (marque "Portuguese").
+  - macOS: `brew install tesseract tesseract-lang`.
+  - Ubuntu/Debian: `sudo apt install tesseract-ocr tesseract-ocr-por`.
+- **Formatos antigos** (`.doc`, `.odt`, `.rtf`, `.ppt`, `.odp`, `.xls`, `.ods`): o [LibreOffice](https://www.libreoffice.org/) instalado (comando `soffice` no PATH). Ele passa o arquivo para o formato novo antes da leitura, como no site.
+
+Sem esses extras, o resto funciona normalmente; o que depende deles avisa o que falta.
 
 ### Uso
 
@@ -181,7 +190,12 @@ mdconv documentos/ -o markdown/
 
 # só mostra o resultado no terminal
 mdconv pagina.html --stdout
+
+# PDF escaneado ou foto de documento (com o OCR instalado)
+mdconv nota_fiscal.jpg
 ```
+
+Para cada arquivo aparecem também os avisos da conversão, como "texto lido por OCR na página 3" ou "4 linhas de cabeçalho removidas".
 
 Opções:
 
@@ -190,37 +204,46 @@ Opções:
 | `-o`, `--output` | arquivo `.md` de saída ou pasta de saída |
 | `--stdout` | imprime o Markdown em vez de salvar |
 | `-f`, `--force` | sobrescreve `.md` que já existem |
+| `--no-ocr` | não lê páginas escaneadas (mais rápido) |
+| `-q`, `--quiet` | não mostra os avisos |
 | `--version` | mostra a versão |
+
+Numa pasta, são convertidos os documentos, planilhas, imagens e arquivos de texto; código-fonte e arquivos `.md` só quando indicados um a um.
 
 Também dá para usar como biblioteca:
 
 ```python
-from mdconverter import convert_file
+from mdconverter import convert, convert_file
 
 markdown = convert_file("relatorio.pdf")
+
+resultado = convert("digitalizado.pdf")   # também devolve os avisos
+print(resultado.markdown)
+print(resultado.notes)
 ```
 
 ## Como funciona a conversão de PDF
 
-Um PDF não guarda "títulos" ou "parágrafos", só letras posicionadas na página. Por isso o conversor usa algumas regras:
+Um PDF não guarda "títulos" ou "parágrafos", só letras posicionadas na página. O site e a versão Python usam as mesmas regras (a versão Python é uma tradução do leitor do site, `site/js/readers/pdf.js`):
 
-- **Títulos**: a fonte mais comum do documento é o texto normal. Linhas com fonte maior viram títulos: a maior vira `#`, a segunda `##`, e assim por diante. Linhas curtas todas em negrito também viram título.
-- **Parágrafos**: linhas próximas são juntadas; um espaço vertical maior começa um parágrafo novo.
-- **Listas**: linhas que começam com `•`, `▪`, `–` etc. viram `- item`.
-- **Hifenização**: palavras quebradas no fim da linha (`conver-` / `são`) são juntadas.
+- **Fontes**: a fonte mais comum do documento é o texto normal. Fontes maiores viram títulos (a maior vira `#`, a segunda `##`...); negrito, itálico e fonte de código viram `**`, `*` e `` ` ``.
+- **Layout**: duas colunas são lidas uma depois da outra; texto alinhado em colunas vira tabela; listas ganham níveis pelo recuo; linhas em fonte de código viram bloco de código.
+- **Limpeza**: cabeçalho, rodapé e número de página repetidos saem; parágrafos são remontados (inclusive entre páginas) e palavras hifenizadas no fim da linha são juntadas; links continuam clicáveis.
+- **Fórmulas**: índices (xᵢ, x²), acentos (f̂), parênteses desenhados e símbolos do LaTeX (∑, √).
+- **Páginas escaneadas**: são lidas com OCR, depois de tirar a sombra e endireitar a página.
 
 ## Limitações
 
 - **Site**: Word/PowerPoint/Excel para PDF baixam ~73 MB na primeira vez e precisam de um navegador atual com bastante memória (no celular o padrão é o modo rápido, porque o motor completo pode estourar a memória; em janelas anônimas também cai no modo rápido). Fontes que não vêm no motor são trocadas por parecidas. A compressão não mexe em imagens CMYK ou com 16 bits por cor (ficam como estão). PDFs protegidos por senha não são abertos.
 - **Navegadores**: Chrome, Edge, Firefox e Safari atuais; no iPhone/iPad, iOS 16.4 ou mais novo. No Safari, salvar imagens em WebP não aparece como opção (ele não grava WebP).
-- **Versão Python**: PDFs escaneados não são lidos (sem OCR); tabelas e imagens de PDF não são extraídas; layouts com várias colunas podem sair com a ordem misturada.
+- **Versão Python**: só gera Markdown (as outras ferramentas, como juntar, comprimir e PDF para Word, são só do site); imagens de dentro dos documentos não são extraídas; o OCR e os formatos antigos precisam dos extras acima.
 
 ## Desenvolvimento
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate      # no Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+pip install -e ".[dev,ocr]"
 pytest
 ```
 
@@ -252,11 +275,17 @@ src/mdconverter/
 ├── web/                # comando `mdconv-web` (Flask + página em static/index.html)
 ├── core.py             # escolhe o conversor pela extensão e limpa o resultado
 └── converters/
-    ├── pdf.py
-    ├── docx.py
-    ├── office.py       # .doc / .odt / .rtf via LibreOffice
+    ├── pdf.py          # PDF: linhas, colunas, tabelas, listas, código, links, cabeçalhos
+    ├── pdfmath.py      # fórmulas: índices, acentos, parênteses desenhados, símbolos do LaTeX
+    ├── ocr.py          # OCR: tira sombra, endireita a página e lê o texto (Tesseract)
+    ├── image.py        # imagens (inclusive TIFF de várias páginas e HEIC)
+    ├── docx.py         # Word, com títulos e código formatados à mão
+    ├── pptx.py         # PowerPoint
+    ├── sheet.py        # Excel, CSV e TSV
+    ├── epub.py
+    ├── office.py       # formatos antigos via LibreOffice
     ├── html.py
-    └── text.py
+    └── text.py         # texto, JSON, XML e código
 tests/
 ```
 

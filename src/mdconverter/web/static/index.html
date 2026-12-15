@@ -84,11 +84,11 @@
 <body>
 <main>
   <h1><span>md</span>-converter</h1>
-  <p class="subtitle">Transforme PDF, Word, HTML e texto em Markdown. Tudo roda no seu computador.</p>
+  <p class="subtitle">Transforme PDF, Word, PowerPoint, planilhas, EPUB, imagens e texto em Markdown. Tudo roda no seu computador.</p>
 
   <label id="drop">
     <strong>Arraste os arquivos aqui</strong>
-    <small>ou clique para escolher · <span id="formats">PDF, DOCX, DOC, ODT, RTF, HTML, TXT</span></small>
+    <small>ou clique para escolher · <span id="formats">PDF, Word, PowerPoint, Excel/CSV, EPUB, HTML, imagens, texto e código</span></small>
     <input id="picker" type="file" multiple>
   </label>
 
@@ -131,11 +131,11 @@
 const $ = (sel, el = document) => el.querySelector(sel);
 const drop = $("#drop"), picker = $("#picker"), results = $("#results");
 const items = []; // { name, markdown, card }
-let extensions = [".pdf", ".docx", ".doc", ".odt", ".rtf", ".html", ".htm", ".txt"];
+let extensions = [".pdf", ".docx", ".doc", ".odt", ".rtf", ".pptx", ".xlsx", ".csv", ".epub", ".html", ".htm", ".txt", ".png", ".jpg"];
 
 fetch("/api/formats").then(r => r.json()).then(data => {
   extensions = data.extensions;
-  $("#formats").textContent = extensions.map(e => e.slice(1).toUpperCase()).join(", ") +
+  $("#formats").textContent = (data.label || extensions.map(e => e.slice(1).toUpperCase()).join(", ")) +
     ` · até ${data.max_upload_mb} MB`;
   picker.accept = extensions.join(",");
 }).catch(() => {});
@@ -169,7 +169,7 @@ async function convert(file) {
   };
 
   const ext = "." + file.name.split(".").pop().toLowerCase();
-  if (!extensions.includes(ext)) return fail(`Formato não suportado. Use: ${extensions.join(", ")}`);
+  if (!extensions.includes(ext)) return fail(`Formato não suportado. Use: ${$("#formats").textContent}`);
 
   const form = new FormData(); form.append("file", file);
   try {
@@ -177,7 +177,8 @@ async function convert(file) {
     const data = await res.json().catch(() => ({ error: `Erro ${res.status}` }));
     if (!res.ok) return fail(data.error || "Falha na conversão.");
     Object.assign(item, { name: data.name, markdown: data.markdown, ok: true });
-    status.className = "status ok"; status.textContent = "✓ convertido";
+    status.className = "status ok";
+    status.textContent = ["✓ convertido", ...(data.notes || [])].join(" · ");
     $(".actions", card).hidden = false; $(".body", card).hidden = false;
     $("textarea", card).value = data.markdown;
     $("iframe", card).srcdoc = PREVIEW_CSS + data.html;
