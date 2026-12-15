@@ -85,6 +85,19 @@ Usa a mesma leitura de layout, mas monta um documento que continua editável:
 - rodapés e números de página ficam em quadros na posição exata;
 - PDFs escaneados (sem texto) são lidos com OCR.
 
+### OCR de fotos e páginas escaneadas
+
+Antes de ler o texto, a imagem é preparada como um scanner faria:
+
+- **sombra e papel amarelado** somem: cada ponto é comparado com o papel em volta dele, e o texto fica preto no branco;
+- **foto torta** é endireitada: o ângulo das linhas de texto é medido (até 20° para cada lado), e a borda da folha e o fundo em volta são cortados;
+- **foto deitada ou de cabeça para baixo** é girada: se a leitura vier fraca, as outras posições são testadas e fica a mais confiável;
+- se a preparação atrapalhar (texto claro num fundo escuro, desenho colorido), a imagem original também é lida, e fica a melhor das duas.
+
+Nas fotos de teste (uma página fotografada torta, com sombra e papel amarelado), o acerto de palavras foi de 73% para 100% com a folha a 12°, de 9% para 98% com a foto deitada e de 7% para 100% de cabeça para baixo.
+
+Abre também **fotos HEIC do iPhone** e **TIFF** (inclusive TIFF de scanner com várias páginas: cada página vira uma página do PDF, uma imagem ou um trecho do texto).
+
 ### O que o conversor universal converte
 
 | Entrada | Pode virar |
@@ -94,7 +107,7 @@ Usa a mesma leitura de layout, mas monta um documento que continua editável:
 | Excel (.xlsx, .xls), ODS | PDF **igual ao original**, xlsx ↔ ods, Markdown, CSV, JSON, Word, HTML, TXT |
 | CSV, TSV, EPUB | Markdown, Excel, CSV, JSON, PDF, Word, HTML, TXT |
 | HTML, TXT, JSON, XML, código-fonte | Markdown, Word, PDF, HTML, TXT |
-| Imagens (PNG, JPG, WebP, GIF, BMP, SVG, AVIF) | PNG, JPG, WebP, PDF e, lendo o texto da imagem (OCR), Markdown, Word, TXT |
+| Imagens (PNG, JPG, WebP, GIF, BMP, SVG, AVIF, HEIC do iPhone, TIFF com uma ou várias páginas) | PNG, JPG, WebP, PDF e, lendo o texto da imagem (OCR), Markdown, Word, TXT |
 
 O conversor e as ferramentas usam o mesmo código (`js/formats.js`): uma melhoria num motor vale nos dois lugares. As opções "igual ao original" usam o LibreOffice no navegador (~73 MB na primeira vez); onde ele não roda, essas opções não aparecem e o PDF é montado a partir do conteúdo.
 
@@ -215,6 +228,7 @@ site/                   # versão online (HTML + JavaScript, publicada no GitHub
 ├── js/main.js          # páginas: início com a grade de ferramentas e o fluxo de cada ferramenta
 ├── js/tools.js         # catálogo das ferramentas (opções e o que cada uma faz)
 ├── js/readers/pdflayout.js  # análise de layout do PDF (blocos, fontes, cores, figuras)
+├── js/readers/ocr.js        # OCR: tira sombra, endireita a página e lê o texto
 ├── js/writers/layoutsheet.js # layout -> Excel com células mescladas, estilos e imagens
 ├── js/writers/layoutpptx.js  # layout -> PowerPoint com caixas de texto, marcadores, imagens e fundo
 ├── js/writers/layoutdoc.js  # layout -> Word com posições, estilos, tabelas, imagens e fundo

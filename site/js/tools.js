@@ -2,12 +2,12 @@
 
 import { ensureText, pdfToExcelLayout, pdfToPptxLayout, pdfToWordLayout, produce, readFile } from "./formats.js";
 import { addPageNumbers, addWatermark, assemble, imagesToPdfDoc, parseRanges, rasterizePdf } from "./pdftools.js";
-import { loadImage } from "./readers/image.js";
+import { imagePages, loadImage } from "./readers/image.js";
 import { canEncode, canvasToBlob } from "./writers/image.js";
 import { makeZip } from "./zip.js";
 
 const PDF = ".pdf";
-const IMAGES = ".jpg,.jpeg,.jfif,.png,.webp,.gif,.bmp,.svg,.avif";
+const IMAGES = ".jpg,.jpeg,.jfif,.png,.webp,.gif,.bmp,.svg,.avif,.heic,.heif,.tif,.tiff";
 const WORD = ".docx,.docm,.odt,.rtf";
 const SLIDES = ".pptx,.odp";
 const SHEETS = ".xlsx,.xlsm,.ods,.csv,.tsv";
@@ -264,7 +264,7 @@ export const TOOLS = [
     ],
     async run(ctx) {
       const canvases = [];
-      for (const f of ctx.files) canvases.push(f.canvas || (await loadImage(f.file)).canvas);
+      for (const f of ctx.files) canvases.push(...imagePages(f.canvas ? f : await loadImage(f.file)));
       const blob = await imagesToPdfDoc(canvases, ctx.opts, { onProgress: ctx.progress });
       const filename = ctx.files.length === 1 ? `${baseName(ctx.files[0].file.name)}.pdf` : "imagens.pdf";
       return { blob, filename, info: `${canvases.length} página(s)` };
@@ -447,7 +447,7 @@ export const TOOLS = [
   /* Imagens -------------------------------------------------------------------------------------- */
   {
     id: "converter-imagem", cat: "imagens", icon: "image", title: "Converter imagem",
-    desc: "Converta entre JPG, PNG e WebP.",
+    desc: "Converta entre JPG, PNG e WebP, inclusive fotos HEIC do iPhone e imagens TIFF.",
     accept: IMAGES, multiple: true, workspace: "files", action: "Converter imagens",
     options: [
       { id: "format", label: "Converter para", type: "select", default: "jpg", choices: [["jpg", "JPG"], ["png", "PNG"], ...(canEncode("image/webp") ? [["webp", "WebP"]] : [])] },
@@ -455,7 +455,10 @@ export const TOOLS = [
     async run(ctx) {
       const ext = ctx.opts.format, type = ext === "jpg" ? "image/jpeg" : `image/${ext}`;
       const results = [];
-      for (const f of ctx.files) results.push({ blob: await canvasToBlob(f.canvas, type, 0.92), filename: `${baseName(f.file.name)}.${ext}` });
+      for (const f of ctx.files) {
+        const pages = imagePages(f);
+        for (let i = 0; i < pages.length; i++) results.push({ blob: await canvasToBlob(pages[i], type, 0.92), filename: `${baseName(f.file.name)}${pages.length > 1 ? `-pagina-${i + 1}` : ""}.${ext}` });
+      }
       return bundle(results, `imagens-${ext}.zip`);
     },
   },

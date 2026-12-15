@@ -213,7 +213,7 @@ async function prepare(file) {
       throw new Error(`${file.name}: ${err.message}`);
     }
     entry.pageCount = entry.pdf.numPages;
-  } else if (/^(jpe?g|jfif|png|webp|gif|bmp|svg|avif)$/.test(ext)) {
+  } else if (/^(jpe?g|jfif|png|webp|gif|bmp|svg|avif|heic|heif|tiff?)$/.test(ext)) {
     try {
       Object.assign(entry, await loadImage(file));
     } catch (err) {

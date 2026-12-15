@@ -70,5 +70,29 @@ export function getOcrWorker(onProgress) {
   return ocrWorker;
 }
 
+// HEIC/HEIF (fotos de iPhone): libheif em WebAssembly, ~1,5 MB, só quando alguém abre um .heic
+let heifPromise;
+export function getHeif() {
+  heifPromise ??= Promise.all([
+    loadScript("heif/libheif.js", "libheif"),
+    // esta versão não baixa o .wasm sozinha: recebe os bytes prontos
+    fetch(VENDOR + "heif/libheif.wasm").then((r) => {
+      if (!r.ok) throw new Error("Não foi possível baixar o leitor de HEIC. Verifique a internet e tente de novo.");
+      return r.arrayBuffer();
+    }),
+  ]).then(([factory, wasm]) => new Promise((resolve, reject) => {
+    const mod = { wasmBinary: wasm, onAbort: (e) => reject(new Error(`O leitor de HEIC não iniciou (${e}).`)) };
+    mod.onRuntimeInitialized = () => resolve(mod);
+    factory(mod);
+  })).catch((err) => { heifPromise = null; throw err instanceof Error ? err : new Error(String(err)); });
+  return heifPromise;
+}
+
+// TIFF: UTIF (com o pako para TIFF compactado com "deflate"), ~80 KB
+export async function getUtif() {
+  await loadScript("tiff/pako_inflate.min.js", "pako");
+  return loadScript("tiff/UTIF.js", "UTIF");
+}
+
 // pdf-lib: editar PDFs (juntar, dividir, girar, numerar, marca d'água...)
 export const getPdfLib = () => loadScript("pdf-lib.min.js", "PDFLib");

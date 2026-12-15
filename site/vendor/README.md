@@ -15,6 +15,9 @@ para o site funcionar sem depender de CDN:
 | `ocr/tesseract.min.js`, `ocr/worker.min.js` | tesseract.js | 7.0.0 | Apache-2.0 |
 | `ocr/core/*` | tesseract.js-core (variantes `*-lstm.wasm.js`) | 7.0.0 | Apache-2.0 |
 | `ocr/lang/por.traineddata.gz`, `eng.traineddata.gz` | @tesseract.js-data/por e /eng (`4.0.0_best_int`) | 1.0.0 | Apache-2.0 |
+| `heif/libheif.js`, `heif/libheif.wasm` | libheif-js (`libheif-wasm/`) | 1.23.7 | LGPL-3.0 (libheif e libde265; texto em `heif/LICENSE`, código-fonte em https://github.com/strukturag/libheif e https://github.com/catdad-experiments/libheif-js) |
+| `tiff/UTIF.js` | utif | 3.1.0 | MIT |
+| `tiff/pako_inflate.min.js` | pako (`dist/pako_inflate.min.js`) | 1.0.11 | MIT |
 
 Baixados na hora de publicar (não ficam no repositório, são grandes demais):
 
@@ -24,4 +27,4 @@ Baixados na hora de publicar (não ficam no repositório, são grandes demais):
 
 Na raiz do site: `coi-serviceworker.js` (coi-serviceworker 0.1.7, MIT, Guido Zuidhof), sem alteração.
 
-O OCR (~16 MB) só é baixado pelo navegador na primeira vez que alguém converte uma imagem ou um PDF escaneado.
+O OCR (~16 MB) só é baixado pelo navegador na primeira vez que alguém converte uma imagem ou um PDF escaneado. O leitor de HEIC (~1,5 MB) e o de TIFF (~80 KB) só quando alguém abre um arquivo desses.

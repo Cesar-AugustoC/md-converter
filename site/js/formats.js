@@ -1,7 +1,7 @@
 // Catálogo: que tipos de arquivo o site lê e em que formatos cada um pode ser salvo.
 
 import { docxToMarkdown, epubToMarkdown, odpToMarkdown, odtToMarkdown, pptxToMarkdown } from "./readers/office.js";
-import { imageToMarkdown, loadImage } from "./readers/image.js";
+import { imageToMarkdown, imagePages, loadImage } from "./readers/image.js";
 import { pdfToImages, pdfToMarkdown } from "./readers/pdf.js";
 import { parseCsv, readOds, readXlsx, sheetsToMarkdown } from "./readers/sheet.js";
 import { CODE_LANGS, decodeText, textFileToMarkdown } from "./readers/text.js";
@@ -22,7 +22,7 @@ const DOC_READERS = {
 };
 const TEXT_EXTS = ["txt", "text", "md", "markdown", "html", "htm", "xhtml", "json", "xml", "rtf", ...Object.keys(CODE_LANGS)];
 const SHEET_EXTS = ["xlsx", "xlsm", "ods", "csv", "tsv"];
-const IMAGE_EXTS = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "avif", "ico", "jfif"];
+const IMAGE_EXTS = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "avif", "ico", "jfif", "heic", "heif", "tif", "tiff"];
 
 // formatos antigos do Office: o LibreOffice (office.js) passa para o formato novo antes de ler
 const LEGACY = {
@@ -40,9 +40,6 @@ const OFFICE_OUTPUTS = { text: ["docx", "odt"], sheet: ["xlsx", "ods"], slides: 
 
 // formatos que não dá para ler no navegador, com a dica do que fazer
 const TIPS = {
-  heic: "Fotos .heic (iPhone) não abrem em todos os navegadores. Exporte como JPG no celular ou computador e tente de novo.",
-  tif: "Imagens .tif/.tiff não abrem no navegador. Salve como PNG ou JPG.",
-  tiff: "Imagens .tif/.tiff não abrem no navegador. Salve como PNG ou JPG.",
   zip: "Arquivos .zip não são convertidos: descompacte e envie os arquivos de dentro.",
   rar: "Arquivos compactados não são convertidos: descompacte e envie os arquivos de dentro.",
   "7z": "Arquivos compactados não são convertidos: descompacte e envie os arquivos de dentro.",
@@ -115,7 +112,7 @@ export async function readFile(file, onProgress = () => {}) {
   } else if (IMAGE_EXTS.includes(ext) || file.type.startsWith("image/")) {
     item.kind = "image"; item.label = "Imagem";
     Object.assign(item, await loadImage(file));
-    item.notes.push(`${item.width} × ${item.height} px`);
+    item.notes.push(`${item.width} × ${item.height} px` + (item.pages ? ` · ${item.pages.length} páginas` : ""));
   } else if (TEXT_EXTS.includes(ext) || await looksLikeText(file)) {
     item.kind = "doc"; item.label = TEXT_EXTS.includes(ext) ? ext.toUpperCase() : "Texto";
     item.markdown = tidy(await textFileToMarkdown(decodeText(await file.arrayBuffer()), TEXT_EXTS.includes(ext) ? ext : "txt"));
@@ -129,7 +126,12 @@ export async function readFile(file, onProgress = () => {}) {
 /** Imagens só passam pelo OCR quando o texto é pedido (o leitor de texto é pesado). */
 export async function ensureText(item, onProgress = () => {}) {
   if (item.kind === "image" && !item.ocrDone) {
-    item.markdown = tidy(await imageToMarkdown(item.canvas, onProgress));
+    const pages = imagePages(item), parts = [];
+    for (let i = 0; i < pages.length; i++) {
+      const tag = pages.length > 1 ? `página ${i + 1} de ${pages.length}: ` : "";
+      parts.push(await imageToMarkdown(pages[i], (msg) => onProgress(tag + msg)));
+    }
+    item.markdown = tidy(parts.join("\n\n---\n\n"));
     item.ocrDone = true;
     item.notes = item.notes.filter((n) => !n.startsWith("texto lido"));
     item.notes.push(item.markdown.trim() ? "texto lido da imagem por OCR: confira o resultado" : "nenhum texto encontrado na imagem");
@@ -232,9 +234,13 @@ export async function produce(item, out, onProgress = () => {}) {
   if (needsText(item, out)) await ensureText(item, onProgress);
 
   if (item.kind === "image" && ["png", "jpg", "webp"].includes(out)) {
-    return file(await canvasToBlob(item.canvas, out === "jpg" ? "image/jpeg" : `image/${out}`));
+    const type = out === "jpg" ? "image/jpeg" : `image/${out}`, pages = imagePages(item);
+    if (pages.length === 1) return file(await canvasToBlob(pages[0], type));
+    const files = [];
+    for (let i = 0; i < pages.length; i++) files.push({ name: `${name}-pagina-${String(i + 1).padStart(2, "0")}.${out}`, data: new Uint8Array(await (await canvasToBlob(pages[i], type)).arrayBuffer()) });
+    return { blob: makeZip(files), filename: `${name}-paginas-${out}.zip` };
   }
-  if (item.kind === "image" && out === "pdf") return file(await imagesToPdf([item.canvas], name));
+  if (item.kind === "image" && out === "pdf") return file(await imagesToPdf(imagePages(item), name));
   if (item.ext === "pdf" && (out === "png" || out === "jpg")) {
     const images = await pdfToImages(await item.file.arrayBuffer(), { type: out === "jpg" ? "image/jpeg" : "image/png", onProgress });
     if (images.length === 1) return file(images[0]);

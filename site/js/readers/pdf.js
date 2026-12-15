@@ -10,7 +10,8 @@
 //   - parágrafos são remontados (inclusive entre páginas) e a hifenização é desfeita;
 //   - páginas escaneadas (só imagem) são lidas com OCR.
 
-import { getPdfjs, getOcrWorker } from "../loader.js";
+import { getPdfjs } from "../loader.js";
+import { ocrCanvas } from "./ocr.js";
 import { codeBlock, markdownTable } from "../markdown.js";
 
 const BULLET_RE = /^[•◦▪▫●○■□►▸‣⁃–—·*\-\uf0b7\uf0a7\uf076\uf0d8\uf0fc\uf06c\uf0a8](?=\s|$)/;
@@ -534,13 +535,12 @@ function blocksToMarkdown(blocks, stats) {
 /* ----------------------------------------------------------------------------------------- */
 
 async function ocrPage(page, onProgress) {
-  const worker = await getOcrWorker(onProgress);
   const viewport = page.getViewport({ scale: 2.5 });
   const canvas = document.createElement("canvas");
   canvas.width = viewport.width; canvas.height = viewport.height;
   await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-  const { data } = await worker.recognize(canvas);
-  return ocrTextToMarkdown(data.text);
+  const { text } = await ocrCanvas(canvas, onProgress);
+  return ocrTextToMarkdown(text);
 }
 
 export function ocrTextToMarkdown(text) {
@@ -592,10 +592,7 @@ export async function pdfToMarkdown(arrayBuffer, { onProgress = () => {}, ocr = 
         if (!ocr) continue;
         scanned.push(page.number);
         onProgress(`lendo texto da imagem da página ${page.number} (OCR)…`);
-        const text = await ocrPage(page.page, (m) => {
-          if (m.status === "recognizing text") onProgress(`OCR da página ${page.number}: ${Math.round(m.progress * 100)}%`);
-          else if (m.status) onProgress(`preparando OCR (só na primeira vez)…`);
-        });
+        const text = await ocrPage(page.page, (msg) => onProgress(`página ${page.number}: ${msg}`));
         if (text.trim()) pieces.push({ md: text, blocks: null });
         continue;
       }
