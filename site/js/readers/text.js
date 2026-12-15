@@ -44,7 +44,7 @@ export function jsonToMarkdown(text) {
   return codeBlock(JSON.stringify(data, null, 2), "json");
 }
 
-export const htmlFileToMarkdown = (text) => htmlToMarkdown(text, { keepImages: true });
+export const htmlFileToMarkdown = (text, media = null) => htmlToMarkdown(text, { keepImages: true, media });
 
 /* RTF ---------------------------------------------------------------------------------------- */
 
@@ -120,11 +120,11 @@ export function rtfToMarkdown(rtf) {
   return htmlToMarkdown(html.replace(/<p>\s*•\s*/g, "<p>- "));
 }
 
-export async function textFileToMarkdown(text, ext) {
+export async function textFileToMarkdown(text, ext, { media = null } = {}) {
   switch (ext) {
     case "md": case "markdown": return tidy(text);
     case "txt": case "text": return plainTextToMarkdown(text);
-    case "html": case "htm": case "xhtml": return htmlFileToMarkdown(text);
+    case "html": case "htm": case "xhtml": return htmlFileToMarkdown(text, media);
     case "json": return jsonToMarkdown(text);
     case "xml": case "svgxml": return codeBlock(text.trim(), "xml");
     case "rtf": return rtfToMarkdown(text);

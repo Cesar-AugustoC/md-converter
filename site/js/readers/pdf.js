@@ -714,7 +714,7 @@ function flowToBlocks(lines, stats, pageRight) {
   for (let i = 0; i < lines.length; i++) {
     const table = detectTable(lines, i);
     if (table) {
-      blocks.push({ type: "table", rows: table.rows });
+      blocks.push({ type: "table", rows: table.rows, top: lines[i].top, x0: Math.min(...lines.slice(i, table.end).map((l) => l.x0)), x1: Math.max(...lines.slice(i, table.end).map((l) => l.x1)) });
       i = table.end - 1; prev = lines[i]; prevKind = { type: "table" };
       continue;
     }
@@ -748,6 +748,7 @@ function flowToBlocks(lines, stats, pageRight) {
     }
     prev = line; prevKind = kind;
   }
+  for (const b of blocks) b.top ??= b.lines[0].top;
   return blocks;
 }
 
@@ -772,6 +773,7 @@ function codeText(lines, body) {
 
 function blockToMarkdown(block, stats) {
   switch (block.type) {
+    case "image": return `![](${block.path})`;
     case "heading": {
       const runs = joinRuns(block.lines);
       return "#".repeat(block.level) + " " + formatRuns(runs, { plainBold: true });
@@ -815,6 +817,101 @@ function blocksToMarkdown(blocks, stats) {
 }
 
 /* ----------------------------------------------------------------------------------------- */
+/* 8b. Imagens do PDF (quando o .md vai num .zip com a pasta "imagens")                        */
+/* ----------------------------------------------------------------------------------------- */
+
+function multiply(m, n) {
+  return [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3],
+    m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+}
+
+/** Onde cada imagem é desenhada na página (em pt, origem em cima à esquerda). */
+export function imageBoxes(ops, OPS, viewport) {
+  const paint = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageXObjectRepeat,
+    OPS.paintInlineImageXObjectGroup].filter((v) => v != null));
+  const stack = [];
+  let ctm = [1, 0, 0, 1, 0, 0];
+  const boxes = [];
+  for (let i = 0; i < ops.fnArray.length; i++) {
+    const fn = ops.fnArray[i], args = ops.argsArray[i];
+    if (fn === OPS.save) stack.push(ctm);
+    else if (fn === OPS.restore) ctm = stack.pop() || ctm;
+    else if (fn === OPS.transform) ctm = multiply(ctm, args);
+    else if (fn === OPS.paintFormXObjectBegin) { stack.push(ctm); if (args?.[0]) ctm = multiply(ctm, args[0]); }
+    else if (fn === OPS.paintFormXObjectEnd) ctm = stack.pop() || ctm;
+    else if (paint.has(fn)) {
+      const m = multiply(viewport.transform, ctm);
+      const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([u, v]) => [m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]]);
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+      boxes.push({ x0: Math.min(...xs), x1: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) });
+    }
+  }
+  return boxes;
+}
+
+/** Caixas das figuras de uma página: sem ícones minúsculos nem fundo de página inteira, e juntando pedaços. */
+function figureBoxes(page, OPS) {
+  const W = page.width, H = page.height;
+  let boxes = imageBoxes(page.ops, OPS, page.viewport)
+    .map((b) => ({ x0: Math.max(0, b.x0), x1: Math.min(W, b.x1), top: Math.max(0, b.top), bottom: Math.min(H, b.bottom) }))
+    .filter((b) => b.x1 - b.x0 >= 36 && b.bottom - b.top >= 24 && (b.x1 - b.x0) * (b.bottom - b.top) < W * H * 0.9);
+  // imagem cortada em faixas (comum em PDFs gerados por scanner/navegador): vira uma só
+  for (let merged = true; merged;) {
+    merged = false;
+    outer: for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i], b = boxes[j];
+        if (a.x0 - 4 <= b.x1 && b.x0 - 4 <= a.x1 && a.top - 4 <= b.bottom && b.top - 4 <= a.bottom) {
+          boxes[i] = { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom) };
+          boxes.splice(j, 1); merged = true; break outer;
+        }
+      }
+    }
+  }
+  return boxes.sort((a, b) => a.top - b.top || a.x0 - b.x0);
+}
+
+/** Recorta as figuras da página desenhada e guarda na pasta de imagens. */
+async function cropFigures(page, boxes, media) {
+  const scale = 2;
+  const viewport = page.page.getViewport({ scale });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.page.render({ canvasContext: ctx, viewport }).promise;
+  const out = [];
+  for (const b of boxes) {
+    const w = Math.max(1, Math.round((b.x1 - b.x0) * scale)), h = Math.max(1, Math.round((b.bottom - b.top) * scale));
+    const crop = document.createElement("canvas");
+    crop.width = w; crop.height = h;
+    crop.getContext("2d").drawImage(canvas, Math.round(b.x0 * scale), Math.round(b.top * scale), w, h, 0, 0, w, h);
+    // fotos grandes em JPG (arquivo menor); ícones, gráficos e pequenas em PNG (sem borrão)
+    const jpg = (b.x1 - b.x0) * (b.bottom - b.top) > 150 * 150;
+    const blob = await new Promise((r) => crop.toBlob(r, jpg ? "image/jpeg" : "image/png", 0.88));
+    out.push({ ...b, path: media.add(new Uint8Array(await blob.arrayBuffer()), jpg ? "jpg" : "png") });
+  }
+  canvas.width = canvas.height = 0;
+  return out;
+}
+
+/** Põe cada figura antes do primeiro bloco que vem abaixo dela (e na mesma coluna). */
+function placeFigures(blocks, figures) {
+  const xr = (b) => b.lines?.length ? [Math.min(...b.lines.map((l) => l.x0)), Math.max(...b.lines.map((l) => l.x1))] : [b.x0 ?? 0, b.x1 ?? Infinity];
+  const out = [...blocks];
+  for (const f of figures) {
+    const at = out.findIndex((b) => {
+      if (b.type === "image" || b.top == null || b.top < f.top - 2) return false;
+      const [x0, x1] = xr(b);
+      return x0 < f.x1 && f.x0 < x1;
+    });
+    const block = { type: "image", path: f.path, top: f.top, x0: f.x0, x1: f.x1 };
+    if (at < 0) out.push(block); else out.splice(at, 0, block);
+  }
+  return out;
+}
+
+/* ----------------------------------------------------------------------------------------- */
 /* 9. OCR para páginas escaneadas                                                              */
 /* ----------------------------------------------------------------------------------------- */
 
@@ -848,7 +945,7 @@ export function ocrTextToMarkdown(text) {
 
 /* ----------------------------------------------------------------------------------------- */
 
-export async function pdfToMarkdown(arrayBuffer, { onProgress = () => {}, ocr = true } = {}) {
+export async function pdfToMarkdown(arrayBuffer, { onProgress = () => {}, ocr = true, media = null } = {}) {
   const pdfjs = await getPdfjs();
   const pdf = await pdfjs.getDocument({ data: arrayBuffer, isEvalSupported: false }).promise;
   const notes = [];
@@ -868,6 +965,22 @@ export async function pdfToMarkdown(arrayBuffer, { onProgress = () => {}, ocr = 
     if (removed) notes.push(`${removed} linha(s) de cabeçalho, rodapé ou número de página removida(s)`);
     const stats = documentStats(pages);
 
+    // figuras (só quando as imagens vão junto com o .md). A mesma imagem no mesmo lugar em
+    // várias páginas é logotipo de cabeçalho/rodapé: fica de fora, como o texto repetido.
+    const figBoxes = new Map();
+    if (media) {
+      const key = (b) => [b.x0, b.top, b.x1 - b.x0, b.bottom - b.top].map((v) => Math.round(v / 6)).join(",");
+      const seen = new Map();
+      for (const page of pages) {
+        if (!page.hasImages) continue;
+        const boxes = figureBoxes(page, pdfjs.OPS);
+        figBoxes.set(page, boxes);
+        for (const k of new Set(boxes.map(key))) seen.set(k, (seen.get(k) || 0) + 1);
+      }
+      const minRepeat = Math.max(3, Math.ceil(pages.length * 0.5));
+      for (const [page, boxes] of figBoxes) figBoxes.set(page, pages.length >= 3 ? boxes.filter((b) => seen.get(key(b)) < minRepeat) : boxes);
+    }
+
     const scanned = [];
     const pieces = [];
     for (const page of pages) {
@@ -881,7 +994,11 @@ export async function pdfToMarkdown(arrayBuffer, { onProgress = () => {}, ocr = 
         continue;
       }
       const flows = orderByColumns(page.lines);
-      const blocks = flows.flatMap((flow) => flowToBlocks(flow, stats, page.width));
+      let blocks = flows.flatMap((flow) => flowToBlocks(flow, stats, page.width));
+      if (figBoxes.get(page)?.length) {
+        onProgress(`guardando as imagens da página ${page.number}`);
+        blocks = placeFigures(blocks, await cropFigures(page, figBoxes.get(page), media));
+      }
       pieces.push({ blocks });
     }
     if (scanned.length) notes.push(`texto lido por OCR (imagem) na(s) página(s) ${scanned.join(", ")}: confira o resultado`);

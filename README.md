@@ -130,6 +130,15 @@ O conversor e as ferramentas usam o mesmo código (`js/formats.js`): uma melhori
 
 Também dá para **colar** (Ctrl+V) um trecho de página web, um texto ou uma imagem copiada.
 
+### Markdown com imagens
+
+Na ferramenta **Qualquer arquivo para Markdown**, a opção *Levar as imagens junto* baixa um `.zip` com o `.md` e uma pasta `imagens/`. O `.md` aponta para os arquivos da pasta (`![](imagens/imagem-01.png)`), no lugar onde cada imagem aparecia.
+
+- Word, ODT, PowerPoint, ODP, EPUB e HTML: as imagens saem como estão dentro do arquivo.
+- PDF: cada foto ou figura é recortada da página (JPG para fotos, PNG para as pequenas) e entra no ponto certo do texto. Logotipos repetidos no mesmo lugar em várias páginas (cabeçalho e rodapé) ficam de fora.
+- A mesma imagem usada várias vezes é guardada uma vez só. Nomes automáticos como "Picture 1" ou "foto.png" não viram legenda.
+- Com vários arquivos, cada um vira uma pasta dentro do `.zip`.
+
 ### Leitura "inteligente"
 
 O conversor tenta reconstruir a estrutura do documento, não só o texto:

@@ -39,34 +39,6 @@ function sampleColors(ctx, scale, box) {
 
 /* Imagens: posição de cada imagem desenhada (segue as transformações da página) ----------------- */
 
-function multiply(m, n) {
-  return [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3],
-    m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
-}
-
-function imageBoxes(ops, OPS, viewport) {
-  const paint = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageXObjectRepeat,
-    OPS.paintInlineImageXObjectGroup].filter((v) => v != null));
-  const stack = [];
-  let ctm = [1, 0, 0, 1, 0, 0];
-  const boxes = [];
-  for (let i = 0; i < ops.fnArray.length; i++) {
-    const fn = ops.fnArray[i], args = ops.argsArray[i];
-    if (fn === OPS.save) stack.push(ctm);
-    else if (fn === OPS.restore) ctm = stack.pop() || ctm;
-    else if (fn === OPS.transform) ctm = multiply(ctm, args);
-    else if (fn === OPS.paintFormXObjectBegin) { stack.push(ctm); if (args?.[0]) ctm = multiply(ctm, args[0]); }
-    else if (fn === OPS.paintFormXObjectEnd) ctm = stack.pop() || ctm;
-    else if (paint.has(fn)) {
-      const m = multiply(viewport.transform, ctm);
-      const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([u, v]) => [m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]]);
-      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-      boxes.push({ x0: Math.min(...xs), x1: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) });
-    }
-  }
-  return boxes;
-}
-
 /* Blocos de texto -------------------------------------------------------------------------------- */
 
 function segmentBox(seg, line) {

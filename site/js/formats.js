@@ -5,20 +5,20 @@ import { imageToMarkdown, imagePages, loadImage } from "./readers/image.js";
 import { pdfToImages, pdfToMarkdown } from "./readers/pdf.js";
 import { parseCsv, readOds, readXlsx, sheetsToMarkdown } from "./readers/sheet.js";
 import { CODE_LANGS, decodeText, textFileToMarkdown } from "./readers/text.js";
-import { tidy } from "./markdown.js";
+import { createMedia, tidy } from "./markdown.js";
 import { markdownTables, markdownToDocx, markdownToHtmlFile, markdownToPdf, markdownToText } from "./writers/document.js";
 import { canEncode, canvasToBlob, imagesToPdf } from "./writers/image.js";
 import { sheetsToJson, sheetsToXlsx, sheetToCsv } from "./writers/sheet.js";
 import { makeZip } from "./zip.js";
 
 const DOC_READERS = {
-  pdf: { label: "PDF", read: (buf, p) => pdfToMarkdown(buf, { onProgress: p }) },
-  docx: { label: "Word", read: (buf) => docxToMarkdown(buf) },
-  docm: { label: "Word", read: (buf) => docxToMarkdown(buf) },
-  odt: { label: "OpenDocument", read: (buf) => odtToMarkdown(buf) },
-  pptx: { label: "PowerPoint", read: (buf) => pptxToMarkdown(buf) },
-  odp: { label: "Apresentação", read: (buf) => odpToMarkdown(buf) },
-  epub: { label: "EPUB", read: (buf) => epubToMarkdown(buf) },
+  pdf: { label: "PDF", read: (buf, p, media) => pdfToMarkdown(buf, { onProgress: p, media }) },
+  docx: { label: "Word", read: (buf, p, media) => docxToMarkdown(buf, { media }) },
+  docm: { label: "Word", read: (buf, p, media) => docxToMarkdown(buf, { media }) },
+  odt: { label: "OpenDocument", read: (buf, p, media) => odtToMarkdown(buf, { media }) },
+  pptx: { label: "PowerPoint", read: (buf, p, media) => pptxToMarkdown(buf, { media }) },
+  odp: { label: "Apresentação", read: (buf, p, media) => odpToMarkdown(buf, { media }) },
+  epub: { label: "EPUB", read: (buf, p, media) => epubToMarkdown(buf, { media }) },
 };
 const TEXT_EXTS = ["txt", "text", "md", "markdown", "html", "htm", "xhtml", "json", "xml", "rtf", ...Object.keys(CODE_LANGS)];
 const SHEET_EXTS = ["xlsx", "xlsm", "ods", "csv", "tsv"];
@@ -82,10 +82,14 @@ async function looksLikeText(file) {
   return odd / bytes.length < 0.02;
 }
 
-/** Lê o arquivo e prepara o item. Lança erro com mensagem amigável se não der. */
-export async function readFile(file, onProgress = () => {}) {
+/**
+ * Lê o arquivo e prepara o item. Lança erro com mensagem amigável se não der.
+ * images: guarda as imagens do documento (item.images) para irem junto com o .md.
+ */
+export async function readFile(file, onProgress = () => {}, { images = false } = {}) {
   const ext = extOf(file.name);
   const item = { file, ext, name: baseName(file.name), notes: [], markdown: "" };
+  const media = images ? createMedia() : null;
 
   if (TIPS[ext]) throw new Error(TIPS[ext]);
   let source = file, readExt = ext;
@@ -99,7 +103,7 @@ export async function readFile(file, onProgress = () => {}) {
   }
   if (DOC_READERS[readExt]) {
     item.kind = "doc"; item.label = DOC_READERS[readExt].label;
-    const result = await DOC_READERS[readExt].read(await source.arrayBuffer(), onProgress);
+    const result = await DOC_READERS[readExt].read(await source.arrayBuffer(), onProgress, media);
     item.markdown = tidy(result.markdown); item.notes.push(...(result.notes || []));
   } else if (SHEET_EXTS.includes(readExt)) {
     item.kind = "sheet"; item.label = "Planilha";
@@ -115,11 +119,15 @@ export async function readFile(file, onProgress = () => {}) {
     item.notes.push(`${item.width} × ${item.height} px` + (item.pages ? ` · ${item.pages.length} páginas` : ""));
   } else if (TEXT_EXTS.includes(ext) || await looksLikeText(file)) {
     item.kind = "doc"; item.label = TEXT_EXTS.includes(ext) ? ext.toUpperCase() : "Texto";
-    item.markdown = tidy(await textFileToMarkdown(decodeText(await file.arrayBuffer()), TEXT_EXTS.includes(ext) ? ext : "txt"));
+    item.markdown = tidy(await textFileToMarkdown(decodeText(await file.arrayBuffer()), TEXT_EXTS.includes(ext) ? ext : "txt", { media }));
   } else {
     throw new Error(`Não sei ler arquivos .${ext}. Formatos aceitos: documentos (PDF, Word, PowerPoint, EPUB...), planilhas, imagens e arquivos de texto.`);
   }
   if (item.kind !== "image" && !item.markdown.trim()) item.notes.push("o arquivo não tem texto");
+  if (media?.list.length) {
+    item.images = media.list;
+    item.notes.push(`${media.list.length} imagem(ns) na pasta "imagens"`);
+  }
   return item;
 }
 
@@ -267,7 +275,13 @@ export async function produce(item, out, onProgress = () => {}) {
 
   const sheets = item.kind === "sheet" ? item.sheets : null;
   switch (out) {
-    case "md": return file(new Blob([item.markdown], { type: "text/markdown;charset=utf-8" }));
+    case "md": {
+      const md = new Blob([item.markdown], { type: "text/markdown;charset=utf-8" });
+      if (!item.images?.length) return file(md);
+      // .md e a pasta "imagens" juntos num .zip (os links do .md apontam para a pasta)
+      const entries = [{ name: `${name}.md`, data: new Uint8Array(await md.arrayBuffer()) }, ...item.images];
+      return { blob: makeZip(entries), filename: `${name}.zip`, entries };
+    }
     case "html": return file(await markdownToHtmlFile(item.markdown, name));
     case "txt": return file(await markdownToText(item.markdown));
     case "docx": case "docxtexto": onProgress("gerando o Word…"); return file(await markdownToDocx(item.markdown, name));

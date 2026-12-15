@@ -35,7 +35,10 @@ export const formatSize = (n) => n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1
 /** Um arquivo pronto, ou vários num .zip. */
 async function bundle(results, zipName) {
   if (results.length === 1) return results[0];
-  const files = await Promise.all(results.map(async (r) => ({ name: r.filename, data: await bytesOf(r.blob) })));
+  // resultado que já é uma pasta (.md + imagens): entra como uma pasta com o nome dele
+  const files = (await Promise.all(results.map(async (r) => r.entries
+    ? r.entries.map((e) => ({ ...e, name: `${r.filename.replace(/\.zip$/, "")}/${e.name}` }))
+    : [{ name: r.filename, data: await bytesOf(r.blob) }]))).flat();
   return { blob: makeZip(files), filename: zipName, count: results.length };
 }
 
@@ -47,7 +50,7 @@ function convertTo(out, { ocr = false } = {}) {
     for (const [i, f] of files.entries()) {
       const tag = files.length > 1 ? `(${i + 1}/${files.length}) ` : "";
       progress(`${tag}lendo ${f.file.name}…`);
-      const item = await readFile(f.file, (m) => progress(tag + m));
+      const item = await readFile(f.file, (m) => progress(tag + m), { images: out === "md" && !!opts.images });
       if (ocr) await ensureText(item, (m) => progress(tag + m));
       const target = typeof out === "function" ? out(opts, item) : out;
       results.push(await produce(item, target, (m) => progress(tag + m)));
@@ -439,6 +442,9 @@ export const TOOLS = [
     id: "para-markdown", cat: "markdown", icon: "md", title: "Qualquer arquivo para Markdown",
     desc: "PDF, Word, PowerPoint, Excel, HTML e mais em Markdown (.md) limpo.",
     accept: DOCS, multiple: true, workspace: "files", action: "Converter para Markdown", run: convertTo("md"),
+    options: [
+      { id: "images", label: "Levar as imagens junto (baixa um .zip com o .md e a pasta \"imagens\")", type: "checkbox", default: false },
+    ],
   },
   {
     id: "markdown-para-word", cat: "markdown", icon: "word", title: "Markdown para Word",

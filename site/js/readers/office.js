@@ -1,7 +1,7 @@
 // Leitores de documentos do Office e afins: DOCX, ODT, PPTX/ODP e EPUB.
 
 import { getJSZip, getMammoth } from "../loader.js";
-import { codeBlock, escapeHtml, htmlToMarkdown, markdownTable, tidy } from "../markdown.js";
+import { base64Bytes, cleanAlt, codeBlock, escapeHtml, extFromMime, htmlToMarkdown, markdownTable, tidy } from "../markdown.js";
 
 const MONO_FONTS = /mono|courier|consol|menlo|inconsolata|source code|fira code|lucida console|cascadia|jetbrains/i;
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -156,7 +156,7 @@ function setRunStyle(doc, run, id) {
   rStyle.setAttributeNS(W, "w:val", id);
 }
 
-export async function docxToMarkdown(arrayBuffer) {
+export async function docxToMarkdown(arrayBuffer, { media = null } = {}) {
   const mammoth = await getMammoth();
   const notes = [];
   let buffer = arrayBuffer;
@@ -169,7 +169,10 @@ export async function docxToMarkdown(arrayBuffer) {
   }
   const result = await mammoth.convertToHtml(
     { arrayBuffer: buffer },
-    { styleMap: STYLE_MAP, includeDefaultStyleMap: true, convertImage: mammoth.images.imgElement(() => ({ src: "" })) },
+    { styleMap: STYLE_MAP, includeDefaultStyleMap: true, convertImage: mammoth.images.imgElement(async (image) => {
+      if (!media) return { src: "" };
+      return { src: media.add(base64Bytes(await image.read("base64")), extFromMime(image.contentType)), alt: image.altText || "" };
+    }) },
   );
   return { markdown: await htmlToMarkdown(result.value), notes };
 }
@@ -240,7 +243,12 @@ function odfInlineHtml(node, style) {
         if (st.strike) inner = `<del>${inner}</del>`;
         html += inner; break;
       }
-      case "text:note": case "office:annotation": case "draw:frame": case "text:bookmark-ref": break;
+      case "draw:frame": {
+        const src = style.images?.get(attr(child(n, "draw:image"), "xlink:href"));
+        if (src) html += `<img src="${escapeHtml(src)}" alt="${escapeHtml(attr(n, "draw:name") || "")}">`;
+        break;
+      }
+      case "text:note": case "office:annotation": case "text:bookmark-ref": break;
       default: html += odfInlineHtml(n, style);
     }
   }
@@ -361,22 +369,32 @@ function odfBlockHtml(node, style, kinds = new Map()) {
   return html;
 }
 
-async function openOdf(arrayBuffer) {
+async function openOdf(arrayBuffer, media = null) {
   const JSZip = await getJSZip();
   const zip = await JSZip.loadAsync(arrayBuffer);
   if (!zip.file("content.xml")) throw new Error("Este arquivo não parece ser um documento OpenDocument.");
   const content = parseXml(await zip.file("content.xml").async("string"));
   const stylesXml = zip.file("styles.xml") ? parseXml(await zip.file("styles.xml").async("string")) : null;
-  return { content, style: odfStyles(...(stylesXml ? [stylesXml, content] : [content])) };
+  const style = odfStyles(...(stylesXml ? [stylesXml, content] : [content]));
+  // imagens do documento (Pictures/...) -> caminho na pasta de imagens
+  if (media) {
+    style.images = new Map();
+    for (const img of byTag(content, "draw:image")) {
+      const href = attr(img, "xlink:href");
+      const file = href && !style.images.has(href) && zip.file(href.replace(/^\.\//, ""));
+      if (file) style.images.set(href, media.add(await file.async("uint8array"), href.split(".").pop()));
+    }
+  }
+  return { content, style };
 }
 
-export async function odtToMarkdown(arrayBuffer) {
-  const { content, style } = await openOdf(arrayBuffer);
+export async function odtToMarkdown(arrayBuffer, { media = null } = {}) {
+  const { content, style } = await openOdf(arrayBuffer, media);
   const body = child(content, "office:text");
   if (!body) throw new Error("Não encontrei texto neste arquivo OpenDocument.");
   const kinds = odfDetectHandFormatting(body, style);
   const notes = kinds.size ? [`${kinds.size} trecho(s) reconhecido(s) pela fonte (títulos ou código formatados à mão)`] : [];
-  return { markdown: await htmlToMarkdown(odfBlockHtml(body, style, kinds)), notes };
+  return { markdown: await htmlToMarkdown(odfBlockHtml(body, style, kinds), { media }), notes };
 }
 
 /* ----------------------------------------------------------------------------------------- */
@@ -459,6 +477,11 @@ function pptShapes(container, rels) {
       }
       continue;
     }
+    if (node.nodeName === "p:pic") {
+      const rel = rels.get(attr(child(node, "a:blip"), "r:embed"));
+      if (rel && !rel.external) blocks.push({ type: "image", target: rel.target, alt: attr(child(node, "p:cNvPr"), "descr") || "" });
+      continue;
+    }
     if (node.nodeName !== "p:sp") continue;
     const ph = child(child(node, "p:nvSpPr") || node, "p:ph");
     const phType = attr(ph, "type");
@@ -475,7 +498,7 @@ function pptShapes(container, rels) {
   return blocks;
 }
 
-export async function pptxToMarkdown(arrayBuffer) {
+export async function pptxToMarkdown(arrayBuffer, { media = null } = {}) {
   const JSZip = await getJSZip();
   const zip = await JSZip.loadAsync(arrayBuffer);
   const read = async (path) => (zip.file(path) ? parseXml(await zip.file(path).async("string")) : null);
@@ -500,6 +523,9 @@ export async function pptxToMarkdown(arrayBuffer) {
       if (b.type === "title") continue;
       if (b.type === "subtitle") md.push(`*${b.text}*`);
       if (b.type === "table") md.push(markdownTable(b.rows));
+      if (b.type === "image" && media && zip.file(b.target)) {
+        md.push(`![${cleanAlt(b.alt)}](${media.add(await zip.file(b.target).async("uint8array"), b.target.split(".").pop())})`);
+      }
       if (b.type === "text") {
         const lines = b.paragraphs.map((p) => (p.bullet ? `${"  ".repeat(p.level)}${p.numbered ? "1." : "-"} ${p.text}` : p.text));
         // linhas soltas (sem marcador) viram parágrafos; marcadores ficam juntos em lista
@@ -528,8 +554,8 @@ export async function pptxToMarkdown(arrayBuffer) {
 /* ODP (apresentação do LibreOffice)                                                           */
 /* ----------------------------------------------------------------------------------------- */
 
-export async function odpToMarkdown(arrayBuffer) {
-  const { content, style } = await openOdf(arrayBuffer);
+export async function odpToMarkdown(arrayBuffer, { media = null } = {}) {
+  const { content, style } = await openOdf(arrayBuffer, media);
   const pages = byTag(content, "draw:page");
   const md = [];
   for (const [i, page] of pages.entries()) {
@@ -540,6 +566,8 @@ export async function odpToMarkdown(arrayBuffer) {
     const parts = [`## Slide ${i + 1}${title ? ` — ${title}` : ""}`];
     for (const f of frames) {
       if (f === titleFrame || ["page-number", "footer", "date-time", "header"].includes(attr(f, "presentation:class"))) continue;
+      const img = style.images?.get(attr(child(f, "draw:image"), "xlink:href"));
+      if (img && !child(f, "draw:text-box")) { parts.push(`![](${img})`); continue; }
       let html = odfBlockHtml(child(f, "draw:text-box") || f, style);
       if (attr(f, "presentation:class") === "subtitle") html = `<p><em>${f.textContent.trim()}</em></p>`;
       const text = await htmlToMarkdown(html);
@@ -557,7 +585,7 @@ export async function odpToMarkdown(arrayBuffer) {
 /* EPUB (livro digital)                                                                        */
 /* ----------------------------------------------------------------------------------------- */
 
-export async function epubToMarkdown(arrayBuffer) {
+export async function epubToMarkdown(arrayBuffer, { media = null } = {}) {
   const JSZip = await getJSZip();
   const zip = await JSZip.loadAsync(arrayBuffer);
   const container = parseXml(await zip.file("META-INF/container.xml").async("string"));
@@ -575,7 +603,25 @@ export async function epubToMarkdown(arrayBuffer) {
     if (!file) continue;
     const html = await file.async("string");
     const doc = new DOMParser().parseFromString(html, /\.x?html?$/i.test(href) ? "text/html" : "application/xhtml+xml");
-    const md = await htmlToMarkdown(doc);
+    if (media) {
+      // imagens do livro: caminho relativo ao capítulo -> arquivo dentro do .epub
+      const dir = resolvePath(base, decodeURIComponent(href.split("#")[0])).split("/").slice(0, -1).join("/");
+      for (const img of doc.querySelectorAll("img, image")) {
+        const src = img.getAttribute("src") || img.getAttribute("xlink:href") || img.getAttribute("href") || "";
+        if (!src || /^(https?|data):/i.test(src)) continue;
+        const path = resolvePath(dir, decodeURIComponent(src.split("#")[0]));
+        const file = zip.file(path);
+        if (!file) continue;
+        const saved = media.add(await file.async("uint8array"), path.split(".").pop());
+        if (img.localName === "image") {
+          // <svg><image> (capas): vira um <img> comum
+          const el = doc.createElement("img");
+          el.setAttribute("src", saved);
+          (img.closest("svg") || img).replaceWith(el);
+        } else img.setAttribute("src", saved);
+      }
+    }
+    const md = await htmlToMarkdown(doc, { media });
     if (md.trim()) parts.push(md);
   }
   return { markdown: tidy(parts.join("\n\n")), notes: [`${spine.length} capítulo(s)/seção(ões)`] };

@@ -32,14 +32,58 @@ export function codeBlock(code, lang = "") {
   return `${fence}${lang}\n${code.replace(/\n+$/, "")}\n${fence}`;
 }
 
-export async function htmlToMarkdown(html, { keepImages = false } = {}) {
+/**
+ * Imagens que vão junto com o .md, na pasta "imagens/". add() devolve o caminho para usar no
+ * Markdown; a mesma imagem repetida (um logotipo em todas as páginas) é guardada uma vez só.
+ */
+export function createMedia() {
+  const list = [], seen = new Map();
+  return {
+    list,
+    add(data, ext = "png") {
+      const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+      const key = `${bytes.length}:${bytes.subarray(0, 48).join(",")}:${bytes.subarray(-48).join(",")}`;
+      if (seen.has(key)) return seen.get(key);
+      const name = `imagens/imagem-${String(list.length + 1).padStart(2, "0")}.${String(ext).toLowerCase().replace("jpeg", "jpg")}`;
+      list.push({ name, data: bytes });
+      seen.set(key, name);
+      return name;
+    },
+  };
+}
+
+const MIME_EXT = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "image/svg+xml": "svg",
+  "image/bmp": "bmp", "image/tiff": "tif", "image/x-emf": "emf", "image/emf": "emf", "image/x-wmf": "wmf", "image/wmf": "wmf" };
+export const extFromMime = (mime = "") => MIME_EXT[mime.toLowerCase()] || mime.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "bin";
+export const base64Bytes = (b64) => Uint8Array.from(atob(b64.replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+
+/** Imagem embutida em "data:image/png;base64,..." vai para a pasta de imagens. */
+export function dataUrlToMedia(src, media) {
+  const m = /^data:(image\/[^;,]+)(;base64)?,(.*)$/is.exec(src);
+  if (!m) return null;
+  const bytes = m[2] ? base64Bytes(m[3]) : new TextEncoder().encode(decodeURIComponent(m[3]));
+  return media.add(bytes, extFromMime(m[1]));
+}
+
+/** Texto alternativo que é só o nome do arquivo ou "Picture 1" (gerado pelo programa) não diz nada. */
+export const cleanAlt = (alt = "") => {
+  const a = alt.trim();
+  return /[\\/]|\.(png|jpe?g|gif|bmp|svg|webp|emf|wmf|tiff?)$/i.test(a) || /^(picture|image|imagem|figura|graphic|gr[aá]fico|img|foto|photo)\s*\d*$/i.test(a) ? "" : a.replace(/[[\]]/g, "");
+};
+
+export async function htmlToMarkdown(html, { keepImages = false, media = null } = {}) {
   const { TurndownService, gfm } = await getTurndown();
   const doc = typeof html === "string" ? new DOMParser().parseFromString(html, "text/html") : html;
   doc.querySelectorAll("script, style, noscript, head, iframe, object, embed, nav, svg").forEach((el) => el.remove());
-  // imagens: mantém só as que têm endereço na internet (base64 deixaria o .md gigante)
+  // imagens: as da pasta "imagens/" (quando o .md vai num .zip) e as com endereço na internet;
+  // base64 solto deixaria o .md gigante
   doc.querySelectorAll("img").forEach((img) => {
     const src = img.getAttribute("src") || "";
-    if (!keepImages || !/^https?:/i.test(src)) img.remove();
+    img.setAttribute("alt", cleanAlt(img.getAttribute("alt") || ""));
+    if (src.startsWith("imagens/")) return;
+    const saved = media && src.startsWith("data:") ? dataUrlToMedia(src, media) : null;
+    if (saved) img.setAttribute("src", saved);
+    else if (!(keepImages || media) || !/^https?:/i.test(src)) img.remove();
   });
   // título já é destacado: negrito dentro dele só polui ("# **Título**")
   doc.querySelectorAll("h1 strong, h1 b, h2 strong, h2 b, h3 strong, h3 b, h4 strong, h4 b, h5 strong, h5 b, h6 strong, h6 b, th strong, th b")
