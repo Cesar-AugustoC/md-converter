@@ -424,7 +424,8 @@ def format_runs(runs: list[dict], plain_bold: bool = False, escape_start: bool =
         if r.get("script"):
             out += lead + script_text(core, r["script"]) + trail
             continue
-        if r["mono"]:
+        # marcador de lista sozinho ("•") numa fonte de largura fixa não é código
+        if r["mono"] and not re.fullmatch(r"[•◦▪▫●○■□►▸‣⁃·\uf0b7\uf0a7\uf076\uf0d8\uf0fc\uf06c\uf0a8]+", core):
             ticks = "``" if "`" in core else "`"
             core = f"{ticks}{core}{ticks}"
         else:
@@ -498,6 +499,9 @@ def classify(line: dict, prev: dict | None, stats: dict, margin: float) -> dict:
 
     if all_mono and not stats["is_big"](line):
         return {"type": "code"}
+    # "• texto" em letra grande (comum em slides) é item de lista, não título
+    if re.match(r"[•◦▪●■►▸\uf0b7\uf0a7\uf076\uf0d8\uf0fc\uf06c\uf0a8]\s", text):
+        return {"type": "list", "ordered": False}
     if stats["is_big"](line):
         return {"type": "heading", "level": stats["levels"][jsround(line["size"])]}
     if BULLET_RE.match(text):

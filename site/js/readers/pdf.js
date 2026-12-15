@@ -609,7 +609,8 @@ function formatRuns(runs, { plainBold = false, escapeStart = false } = {}) {
     let core = plainMath(r.text.trim());
     if (!core) { out += r.text; continue; }
     if (r.script) { out += lead + scriptText(core, r.script) + trail; continue; }
-    if (r.mono) {
+    // marcador de lista sozinho ("•") numa fonte de largura fixa não é código
+    if (r.mono && !/^[•◦▪▫●○■□►▸‣⁃·\uf0b7\uf0a7\uf076\uf0d8\uf0fc\uf06c\uf0a8]+$/.test(core)) {
       const ticks = core.includes("`") ? "``" : "`";
       core = `${ticks}${core}${ticks}`;
     } else {
@@ -684,6 +685,8 @@ function classify(line, prev, stats, margin) {
   const allItalic = runs.length > 0 && runs.every((r) => r.italic);
 
   if (allMono && !stats.isBig(line)) return { type: "code" };
+  // "• texto" em letra grande (comum em slides) é item de lista, não título
+  if (/^[•◦▪●■►▸\uf0b7\uf0a7\uf076\uf0d8\uf0fc\uf06c\uf0a8]\s/.test(text)) return { type: "list", ordered: false };
   if (stats.isBig(line)) return { type: "heading", level: stats.levels.get(Math.round(line.size)) };
   if (BULLET_RE.test(text)) return { type: "list", ordered: false };
   if (NUMBER_RE.test(text)) {
