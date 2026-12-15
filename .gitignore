@@ -6,3 +6,6 @@ venv/
 build/
 dist/
 .pytest_cache/
+
+# LibreOffice WebAssembly (baixado por scripts/fetch-libreoffice.sh na publicação)
+site/vendor/libreoffice/

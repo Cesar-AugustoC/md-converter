@@ -16,4 +16,12 @@ para o site funcionar sem depender de CDN:
 | `ocr/core/*` | tesseract.js-core (variantes `*-lstm.wasm.js`) | 7.0.0 | Apache-2.0 |
 | `ocr/lang/por.traineddata.gz`, `eng.traineddata.gz` | @tesseract.js-data/por e /eng (`4.0.0_best_int`) | 1.0.0 | Apache-2.0 |
 
+Baixados na hora de publicar (não ficam no repositório, são grandes demais):
+
+| Arquivos | Origem | Versão | Licença |
+|---|---|---|---|
+| `libreoffice/*` (soffice.wasm/.data compactados em .gz, scripts) | @matbee/libreoffice-converter, via `scripts/fetch-libreoffice.sh` | 2.7.2 | MPL-2.0 (LibreOffice: MPL-2.0; código-fonte em https://github.com/matbeedotcom/libreoffice-document-converter e https://www.libreoffice.org) |
+
+Na raiz do site: `coi-serviceworker.js` (coi-serviceworker 0.1.7, MIT, Guido Zuidhof), sem alteração.
+
 O OCR (~16 MB) só é baixado pelo navegador na primeira vez que alguém converte uma imagem ou um PDF escaneado.

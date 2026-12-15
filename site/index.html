@@ -2,6 +2,10 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<!-- liga o "modo isolado" (SharedArrayBuffer) que o LibreOffice no navegador precisa; o GitHub Pages
+     não deixa configurar os cabeçalhos COOP/COEP, então um service worker faz isso (recarrega 1x) -->
+<script>window.coi = { quiet: true };</script>
+<script src="coi-serviceworker.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>md-converter · ferramentas para PDF e documentos</title>
 <meta name="description" content="Juntar, dividir, comprimir e converter PDF, Word, Excel, PowerPoint, imagens e Markdown. Grátis e direto no navegador: seus arquivos não saem do seu computador.">

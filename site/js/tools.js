@@ -55,6 +55,37 @@ function convertTo(out, { ocr = false } = {}) {
   };
 }
 
+/**
+ * Office -> PDF. "Igual ao original" usa o LibreOffice no navegador (layout exato); "Rápido" monta o
+ * PDF a partir do conteúdo, sem baixar nada. Se o navegador não roda o LibreOffice, cai no rápido.
+ */
+function officeTool({ id, icon, title, desc, accept }) {
+  const quick = convertTo("pdf");
+  return {
+    id, cat: "para-pdf", icon, title, desc, accept, multiple: true, workspace: "files", action: "Converter para PDF",
+    options: [
+      { id: "engine", label: "Motor", type: "radio", default: "fiel", choices: [
+        ["fiel", "Igual ao original: o próprio LibreOffice, no navegador (baixa ~73 MB na primeira vez)"],
+        ["rapido", "Rápido: só o conteúdo (títulos, listas, tabelas), num modelo limpo"]] },
+    ],
+    async run(ctx) {
+      const { officeEngineSupported, officeEngineProblem, officeToPdf } = await import("./office.js");
+      if (ctx.opts.engine === "rapido") return quick(ctx);
+      if (!officeEngineSupported()) {
+        const out = await quick(ctx);
+        return { ...out, info: `modo rápido: ${officeEngineProblem()}` };
+      }
+      const results = [];
+      for (const [i, f] of ctx.files.entries()) {
+        const tag = ctx.files.length > 1 ? `(${i + 1}/${ctx.files.length}) ` : "";
+        const blob = await officeToPdf(f.file, { onProgress: (m) => ctx.progress(tag + m) });
+        results.push({ blob, filename: `${baseName(f.file.name)}.pdf` });
+      }
+      return bundle(results, "convertidos-pdf.zip");
+    },
+  };
+}
+
 const allPages = (ctx) => ctx.pages.filter((p) => !p.deleted);
 const buffersOf = (ctx) => ctx.files.map((f) => f.buffer);
 
@@ -191,22 +222,21 @@ export const TOOLS = [
   },
 
   /* Converter para PDF --------------------------------------------------------------------------- */
-  {
-    id: "word-para-pdf", cat: "para-pdf", icon: "word", title: "Word para PDF",
-    desc: "Converta documentos Word, ODT e RTF em PDF.",
-    accept: WORD, multiple: true, workspace: "files", action: "Converter para PDF", run: convertTo("pdf"),
-    note: "O PDF é montado a partir do conteúdo (títulos, listas, tabelas): o visual segue um modelo limpo, não o layout exato do Word.",
-  },
-  {
-    id: "powerpoint-para-pdf", cat: "para-pdf", icon: "slides", title: "PowerPoint para PDF",
-    desc: "Transforme apresentações em um documento PDF com o texto dos slides.",
-    accept: SLIDES, multiple: true, workspace: "files", action: "Converter para PDF", run: convertTo("pdf"),
-  },
-  {
-    id: "excel-para-pdf", cat: "para-pdf", icon: "sheet", title: "Excel para PDF",
-    desc: "Converta planilhas (XLSX, ODS, CSV) em tabelas num PDF.",
-    accept: SHEETS, multiple: true, workspace: "files", action: "Converter para PDF", run: convertTo("pdf"),
-  },
+  officeTool({
+    id: "word-para-pdf", icon: "word", title: "Word para PDF",
+    desc: "Converta documentos Word, ODT e RTF em PDF, com o mesmo visual do original.",
+    accept: WORD + ",.doc",
+  }),
+  officeTool({
+    id: "powerpoint-para-pdf", icon: "slides", title: "PowerPoint para PDF",
+    desc: "Transforme apresentações em PDF, um slide por página, como na tela.",
+    accept: SLIDES + ",.ppt",
+  }),
+  officeTool({
+    id: "excel-para-pdf", icon: "sheet", title: "Excel para PDF",
+    desc: "Converta planilhas (XLSX, XLS, ODS, CSV) em PDF, com a formatação das células.",
+    accept: SHEETS + ",.xls",
+  }),
   {
     id: "jpg-para-pdf", cat: "para-pdf", icon: "image", title: "JPG para PDF",
     desc: "Junte fotos e imagens em um PDF, uma por página.",

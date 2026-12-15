@@ -32,6 +32,17 @@ Em vez de procurar só tabelas, o conversor entende a página como blocos posici
 - imagens, gráficos e diagramas desenhados viram imagens na mesma posição, sem cobrir o texto;
 - páginas com a mesma estrutura de colunas ficam na mesma aba.
 
+### Word, Excel e PowerPoint para PDF "fiel"
+
+Usa o **próprio LibreOffice, compilado para WebAssembly**, rodando dentro do navegador. O PDF sai com o mesmo layout do original (páginas, fontes, tabelas, imagens, slides), e o arquivo continua sem sair do computador. Aceita DOCX, DOC, ODT, RTF, PPTX, PPT, ODP, XLSX, XLS, ODS e CSV.
+
+- O motor tem ~73 MB compactado. Ele só é baixado quando alguém usa uma dessas ferramentas, e fica guardado no navegador para as próximas vezes.
+- O LibreOffice precisa do "modo isolado" do navegador (SharedArrayBuffer). O GitHub Pages não deixa configurar os cabeçalhos para isso, então o `coi-serviceworker.js` liga esse modo (a página recarrega uma vez na primeira visita).
+- Se o motor travar no meio (acontece de vez em quando com essa versão em WebAssembly), ele é reiniciado sozinho e a conversão é tentada de novo.
+- Se o navegador não consegue rodar o LibreOffice, a conversão cai no modo "Rápido" (monta o PDF a partir do conteúdo) e avisa.
+
+A ideia veio da análise do ImageMagick: ele também não converte documentos do Office sozinho; o `delegates.xml` dele chama o LibreOffice (`soffice --convert-to pdf`).
+
 ### PDF para Word "fiel"
 
 Usa a mesma leitura de layout, mas monta um documento que continua editável:
@@ -144,7 +155,7 @@ Um PDF não guarda "títulos" ou "parágrafos", só letras posicionadas na pági
 
 ## Limitações
 
-- **Site**: Word/PowerPoint/Excel para PDF montam o PDF a partir do conteúdo (títulos, listas, tabelas), não copiam o layout exato. A compressão recomendada e a máxima transformam as páginas em imagem (o texto deixa de ser selecionável). PDFs protegidos por senha não são abertos.
+- **Site**: Word/PowerPoint/Excel para PDF baixam ~73 MB na primeira vez e precisam de um navegador atual com bastante memória (em celulares mais simples, ou em janelas anônimas, cai no modo rápido). Fontes que não vêm no motor são trocadas por parecidas. A compressão recomendada e a máxima transformam as páginas em imagem (o texto deixa de ser selecionável). PDFs protegidos por senha não são abertos.
 - **Versão Python**: PDFs escaneados não são lidos (sem OCR); tabelas e imagens de PDF não são extraídas; layouts com várias colunas podem sair com a ordem misturada.
 
 ## Desenvolvimento
@@ -161,7 +172,10 @@ Os testes criam PDFs e DOCX de exemplo na hora, então não há arquivos binári
 ## Estrutura
 
 ```
+scripts/fetch-libreoffice.sh # baixa o LibreOffice WebAssembly para site/vendor/libreoffice (roda na publicação)
 site/                   # versão online (HTML + JavaScript, publicada no GitHub Pages)
+├── coi-serviceworker.js # liga o modo isolado (SharedArrayBuffer) no GitHub Pages
+├── js/office.js        # Word/Excel/PowerPoint -> PDF com o LibreOffice no navegador
 ├── js/readers/         # leitores: pdf, office (docx/odt/pptx/odp/epub), planilhas, texto, imagens
 ├── js/writers/         # geradores: Word, PDF, HTML, TXT, Excel/CSV/JSON, imagens
 ├── js/main.js          # páginas: início com a grade de ferramentas e o fluxo de cada ferramenta
