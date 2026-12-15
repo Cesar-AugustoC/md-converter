@@ -28,8 +28,6 @@ const SVG = {
   stamp: '<path d="M12 2.7 6.3 8.4a8 8 0 1 0 11.4 0z"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
   resize: '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/>',
-  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-  unlock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.2"/>',
   convert: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
 };
 const LETTERS = { word: "W", sheet: "X", slides: "P", web: "</>", md: "M↓", text: "T" };
@@ -211,12 +209,10 @@ async function prepare(file) {
     entry.buffer = await file.arrayBuffer();
     try {
       entry.pdf = await openPdfjs(entry.buffer);
-      entry.pageCount = entry.pdf.numPages;
     } catch (err) {
-      // o "Desbloquear PDF" aceita PDFs que pedem senha (sem miniatura até tirar a senha)
-      if (!(err.locked && state.tool.acceptsLocked)) throw new Error(`${file.name}: ${err.message}`);
-      entry.locked = true;
+      throw new Error(`${file.name}: ${err.message}`);
     }
+    entry.pageCount = entry.pdf.numPages;
   } else if (/^(jpe?g|jfif|png|webp|gif|bmp|svg|avif)$/.test(ext)) {
     try {
       Object.assign(entry, await loadImage(file));
@@ -320,9 +316,8 @@ function fileTiles() {
       thumb = el("div", { className: "thumb" });
       f.preview ??= el("img", { src: f.canvas.toDataURL("image/jpeg", 0.7), alt: "" });
       thumb.append(f.preview);
-    } else if (f.locked) thumb = el("div", { className: "thumb" }, el("div", { className: "ext", innerHTML: `<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">${SVG.lock}</svg>` }));
-    else thumb = el("div", { className: "thumb" }, el("div", { className: "ext", textContent: extOf(f.file.name).toUpperCase() || "?" }));
-    const sub = [formatSize(f.file.size), f.locked ? "pede senha" : f.pageCount ? `${f.pageCount} pág.` : f.width ? `${f.width}×${f.height}` : null].filter(Boolean).join(" · ");
+    } else thumb = el("div", { className: "thumb" }, el("div", { className: "ext", textContent: extOf(f.file.name).toUpperCase() || "?" }));
+    const sub = [formatSize(f.file.size), f.pageCount ? `${f.pageCount} pág.` : f.width ? `${f.width}×${f.height}` : null].filter(Boolean).join(" · ");
     const btns = el("div", { className: "tile-btns" });
     if (tool.reorder && state.files.length > 1) {
       btns.append(button("←", "Mover para antes", () => move(state.files, i, i - 1)), button("→", "Mover para depois", () => move(state.files, i, i + 1)));
@@ -503,7 +498,6 @@ function renderOptions() {
       wrap.append(el("label", { htmlFor: id }, o.label, out), input);
     } else {
       const input = el("input", { type: o.type, id, value: state.opts[o.id] ?? "", placeholder: o.placeholder || "" });
-      if (o.type === "password") input.autocomplete = "new-password";
       if (o.min != null) input.min = o.min;
       if (o.max != null) input.max = o.max;
       input.oninput = () => set(o.type === "number" ? input.value : input.value);
