@@ -21,6 +21,7 @@ export const CATEGORIES = [
   { id: "para-pdf", label: "Converter para PDF" },
   { id: "de-pdf", label: "Converter de PDF" },
   { id: "editar", label: "Editar PDF" },
+  { id: "seguranca", label: "Segurança" },
   { id: "markdown", label: "Markdown e texto" },
   { id: "imagens", label: "Imagens" },
 ];
@@ -395,6 +396,63 @@ export const TOOLS = [
       const f = ctx.files[0];
       const blob = await addWatermark(f.buffer, ctx.opts, { onProgress: ctx.progress });
       return { blob, filename: `${baseName(f.file.name)}-marca-dagua.pdf` };
+    },
+  },
+
+  /* Segurança ------------------------------------------------------------------------------------ */
+  {
+    id: "proteger-pdf", cat: "seguranca", icon: "lock", title: "Proteger PDF",
+    desc: "Coloque senha no PDF e, se quiser, bloqueie impressão, cópia e edição.",
+    accept: PDF, multiple: true, workspace: "files", action: "Proteger PDF",
+    options: [
+      { id: "password", label: "Senha para abrir", type: "password", default: "", placeholder: "a senha que vai ser pedida" },
+      { id: "confirm", label: "Repita a senha", type: "password", default: "", placeholder: "digite de novo" },
+      { id: "print", label: "Permitir imprimir", type: "checkbox", default: true },
+      { id: "copy", label: "Permitir copiar o texto", type: "checkbox", default: true },
+      { id: "edit", label: "Permitir editar (anotar, preencher, mudar páginas)", type: "checkbox", default: true },
+    ],
+    note: "Criptografia AES-256, a mais forte do padrão PDF. Guarde a senha: sem ela não há como abrir o arquivo. Os bloqueios de impressão, cópia e edição valem nos leitores de PDF que respeitam o padrão (Acrobat, navegadores, celulares).",
+    async run(ctx) {
+      const { password, confirm } = ctx.opts;
+      const allow = { print: !!ctx.opts.print, copy: !!ctx.opts.copy, edit: !!ctx.opts.edit };
+      const restricted = !allow.print || !allow.copy || !allow.edit;
+      if (!password && !restricted) throw new Error("Digite uma senha (ou desmarque algo para bloquear).");
+      if (password !== confirm) throw new Error("As duas senhas não são iguais. Digite de novo.");
+      const { protectPdf } = await import("./pdfsecurity.js");
+      const results = [];
+      for (const [i, f] of ctx.files.entries()) {
+        ctx.progress(`${ctx.files.length > 1 ? `(${i + 1}/${ctx.files.length}) ` : ""}protegendo ${f.file.name}…`);
+        try {
+          results.push({ blob: await protectPdf(f.buffer, { password, allow }), filename: `${baseName(f.file.name)}-protegido.pdf` });
+        } catch (err) { throw new Error(`${f.file.name}: ${err.message}`); }
+      }
+      const blocked = [!allow.print && "impressão", !allow.copy && "cópia", !allow.edit && "edição"].filter(Boolean);
+      const info = [password ? "pede senha para abrir" : "abre sem senha", blocked.length && `bloqueado: ${blocked.join(", ")}`].filter(Boolean).join(" · ");
+      return { ...(await bundle(results, "pdfs-protegidos.zip")), info };
+    },
+  },
+  {
+    id: "desbloquear-pdf", cat: "seguranca", icon: "unlock", title: "Desbloquear PDF",
+    desc: "Tire a senha e os bloqueios de impressão, cópia e edição de um PDF seu.",
+    accept: PDF, multiple: true, workspace: "files", action: "Desbloquear PDF", acceptsLocked: true,
+    options: [
+      { id: "password", label: "Senha do PDF (só se ele pedir senha para abrir)", type: "password", default: "", placeholder: "deixe vazio se ele abre sem senha" },
+    ],
+    note: "PDFs que só bloqueiam impressão, cópia ou edição são desbloqueados sem senha. Para os que pedem senha para abrir, é preciso saber a senha.",
+    async run(ctx) {
+      const { unlockPdf } = await import("./pdfsecurity.js");
+      const results = [];
+      const plain = [];
+      for (const [i, f] of ctx.files.entries()) {
+        ctx.progress(`${ctx.files.length > 1 ? `(${i + 1}/${ctx.files.length}) ` : ""}desbloqueando ${f.file.name}…`);
+        let r;
+        try { r = await unlockPdf(f.buffer, ctx.opts.password || ""); } catch (err) { throw new Error(`${f.file.name}: ${err.message}`); }
+        if (!r.blob) { plain.push(f.file.name); continue; }
+        results.push({ blob: r.blob, filename: `${baseName(f.file.name)}-desbloqueado.pdf` });
+      }
+      if (!results.length) throw new Error(plain.length === 1 ? `"${plain[0]}" não tem senha nem bloqueios: não há o que desbloquear.` : "Nenhum destes PDFs tem senha ou bloqueios: não há o que desbloquear.");
+      const out = await bundle(results, "pdfs-desbloqueados.zip");
+      return plain.length ? { ...out, info: `sem proteção (ficaram de fora): ${plain.join(", ")}` } : { ...out, info: "senha e bloqueios removidos" };
     },
   },
 

@@ -12,6 +12,7 @@ para o site funcionar sem depender de CDN:
 | `docx.iife.js` | docx (`dist/index.iife.js`) | 9.16.2 | MIT |
 | `pdfmake.min.js`, `vfs_fonts.js` | pdfmake | 0.3.16 | MIT (fontes Roboto: Apache-2.0) |
 | `pdf-lib.min.js` | pdf-lib | 1.17.1 | MIT |
+| `qpdf/qpdf.js`, `qpdf/qpdf.wasm` | @neslinesli93/qpdf-wasm (qpdf 12.2.0 compilado para WebAssembly) | 0.3.1 | ISC (`qpdf/LICENSE-qpdf-wasm`); qpdf: Apache-2.0 (`qpdf/LICENSE-qpdf.txt`), https://github.com/qpdf/qpdf |
 | `ocr/tesseract.min.js`, `ocr/worker.min.js` | tesseract.js | 7.0.0 | Apache-2.0 |
 | `ocr/core/*` | tesseract.js-core (variantes `*-lstm.wasm.js`) | 7.0.0 | Apache-2.0 |
 | `ocr/lang/por.traineddata.gz`, `eng.traineddata.gz` | @tesseract.js-data/por e /eng (`4.0.0_best_int`) | 1.0.0 | Apache-2.0 |

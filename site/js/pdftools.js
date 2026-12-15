@@ -10,8 +10,11 @@ const PDF_TYPE = { type: "application/pdf" };
 
 function friendly(err) {
   const msg = String(err?.message || err);
-  if (/encrypt|password/i.test(msg) || err?.name === "PasswordException") {
-    return new Error("Este PDF está protegido por senha. Remova a proteção (abra e salve sem senha) e tente de novo.");
+  if (err?.name === "PasswordException" || /password/i.test(msg)) {
+    return Object.assign(new Error("Este PDF está protegido por senha. Tire a senha com a ferramenta \"Desbloquear PDF\" e tente de novo."), { locked: true });
+  }
+  if (/encrypt/i.test(msg)) {
+    return new Error("Este PDF tem bloqueio de edição. Tire o bloqueio com a ferramenta \"Desbloquear PDF\" (não precisa de senha) e tente de novo.");
   }
   if (/Failed to parse|Invalid PDF|No PDF header/i.test(msg)) return new Error("Este arquivo não parece ser um PDF válido.");
   return err instanceof Error ? err : new Error(msg);

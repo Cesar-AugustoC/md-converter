@@ -43,7 +43,7 @@
     --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
     --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
     --c-organizar: #7f011f; --c-otimizar: #4f5a3a; --c-para-pdf: #8a6a2a; --c-de-pdf: #526b7a;
-    --c-editar: #7a3048; --c-markdown: #302a2a; --c-imagens: #5d7380;
+    --c-editar: #7a3048; --c-seguranca: #4a3b33; --c-markdown: #302a2a; --c-imagens: #5d7380;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -51,7 +51,7 @@
       --accent: #9b0a2b; --accent-hover: #b5173a; --accent-text: #e7b866; --on-accent: #fffaf0;
       --accent-soft: #3a1f25; --ok: #b7bd9c; --ok-soft: #2c3024; --err: #ff8f86; --code: #0f0c0c;
       --shadow: 4px 4px 0 #000; --shadow-lg: 6px 6px 0 #000;
-      --c-markdown: #6f645b; --c-organizar: #a3142f;
+      --c-markdown: #6f645b; --c-organizar: #a3142f; --c-seguranca: #7a675a;
     }
   }
   * { box-sizing: border-box; }
@@ -193,6 +193,7 @@
   .check input:checked { background: var(--accent); }
   .check input:checked::after { content: "✓"; color: #fff; font: 700 12px/1 var(--mono); }
   .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+  .opt > label.check { display: flex; align-items: center; margin-bottom: 10px; color: var(--ink); }
   .opt input[type=text], .opt input[type=number], .opt select { width: 100%; font: 14px var(--mono); padding: 10px; border: 2px solid var(--line); background: var(--bg); border-radius: 0; }
   .opt input[type=range] { width: 100%; accent-color: var(--accent); }
   .opt input[type=color] { width: 64px; height: 36px; border: 2px solid var(--line); background: none; padding: 2px; border-radius: 0; }

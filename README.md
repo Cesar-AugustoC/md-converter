@@ -17,6 +17,7 @@ Não precisa instalar nada. A conversão acontece no seu navegador, e os arquivo
 | Converter para PDF | Word, PowerPoint, Excel, JPG/imagens, HTML e Markdown para PDF |
 | Converter de PDF | PDF para Word e Excel (a página inteira, no layout original), JPG/PNG e texto |
 | Editar PDF | Girar, Numerar páginas, Marca d'água |
+| Segurança | Proteger PDF (senha AES-256 e bloqueio de impressão, cópia e edição), Desbloquear PDF |
 | Markdown e texto | Qualquer arquivo para Markdown, Markdown para Word/HTML/PDF, Conversor universal (qualquer formato, com prévia e edição) |
 | Imagens | Converter (JPG/PNG/WebP), Comprimir, Redimensionar |
 
@@ -59,6 +60,14 @@ Funciona como o Ghostscript e o iLovePDF: só mexe nas **imagens** de dentro do 
 | Escaneado 300 DPI | 8,4 MB | 413 KB | 347 KB | 125 KB | 135 KB |
 
 Se ainda assim o arquivo ficar grande, a opção **"cada página vira uma imagem"** é o último recurso (o texto deixa de ser selecionável).
+
+### Proteger e desbloquear PDF
+
+Feito com o [qpdf](https://github.com/qpdf/qpdf) compilado para WebAssembly (1,3 MB, baixado só quando a ferramenta é usada), o mesmo programa de código aberto que muitos serviços usam por trás.
+
+- **Proteger**: criptografia AES-256 (a mais forte do padrão PDF), com senha para abrir e, se quiser, bloqueio de impressão, cópia e edição. Os bloqueios usam uma senha de dono aleatória, que ninguém conhece.
+- **Desbloquear**: PDFs que só bloqueiam impressão, cópia ou edição são liberados sem senha. Para os que pedem senha para abrir, é preciso digitar a senha; sem ela não há como abrir.
+- As outras ferramentas, ao receber um PDF protegido, explicam o que aconteceu e indicam o Desbloquear PDF.
 
 ### PDF para Word "fiel"
 
@@ -204,6 +213,7 @@ site/                   # versão online (HTML + JavaScript, publicada no GitHub
 ├── js/writers/layoutsheet.js # layout -> Excel com células mescladas, estilos e imagens
 ├── js/writers/layoutdoc.js  # layout -> Word com posições, estilos, tabelas, imagens e fundo
 ├── js/pdftools.js      # edição de PDF com pdf-lib: juntar, dividir, girar, numerar, marca d'água
+├── js/pdfsecurity.js   # proteger (AES-256) e desbloquear PDF com o qpdf
 ├── js/pdfcompress.js   # compressão: imagens na resolução em que aparecem, duplicatas, limpeza
 ├── js/converter.js     # conversor universal
 ├── js/formats.js       # que entrada vira que saída, e os motores usados pelo conversor e pelas ferramentas
