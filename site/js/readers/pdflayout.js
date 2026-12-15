@@ -69,7 +69,7 @@ function imageBoxes(ops, OPS, viewport) {
 /* Blocos de texto -------------------------------------------------------------------------------- */
 
 function segmentBox(seg, line) {
-  return { x0: seg.x0, x1: seg.x1, top: line.top + seg.size * 0.1, bottom: line.bottom, size: seg.size };
+  return { x0: seg.x0, x1: seg.x1, top: line.top + seg.size * 0.1, bottom: line.bottom, size: seg.size, baseline: line.baseline };
 }
 
 /** Uma linha de texto em "runs" com fonte, tamanho, negrito e itálico. */
@@ -82,11 +82,12 @@ function lineRuns(seg) {
     const prev = runs[runs.length - 1];
     if (prev && gap > it.size * 0.18 && !/\s$/.test(prev.text) && !/^\s/.test(it.str)) prev.text += " ";
     const style = { family: it.family || "", size: Math.round(it.size * 2) / 2, bold: it.bold, italic: it.italic };
-    if (prev && prev.family === style.family && prev.size === style.size && prev.bold === style.bold && prev.italic === style.italic) prev.text += it.str;
-    else runs.push({ text: it.str, ...style });
+    if (prev && prev.family === style.family && prev.size === style.size && prev.bold === style.bold && prev.italic === style.italic) { prev.text += it.str; prev.x1 = it.x + it.width; }
+    else runs.push({ text: it.str, ...style, x0: it.x, x1: it.x + it.width });
     end = it.x + it.width;
   }
-  for (const r of runs) r.text = r.text.replace(/\s+/g, " ");
+  // marcadores de lista em fontes de símbolos (Symbol/Wingdings) usam letras "privadas": troca por •
+  for (const r of runs) r.text = r.text.replace(/\s+/g, " ").replace(/[\uf0b7\uf06c\uf0a7\uf0d8\uf0fc\uf076\uf06e\uf0a8]/g, "•");
   if (runs.length) { runs[0].text = runs[0].text.trimStart(); runs[runs.length - 1].text = runs[runs.length - 1].text.trimEnd(); }
   return runs.filter((r) => r.text);
 }
@@ -128,7 +129,7 @@ function tableRegions(lines, ctx, scale) {
       let ruled = 0;
       for (let k = 1; k < rows.length; k++) if (ruledBetween(ctx, scale, rows[k - 1], rows[k], x0, x1)) ruled++;
       const real = numeric >= 0.25 || ruled >= (rows.length - 1) * 0.5;
-      regions.push({ from: i, to: j, real });
+      regions.push({ from: i, to: j, real, ruled: ruled >= (rows.length - 1) * 0.5, id: regions.length + 1 });
     }
     i = j - 1;
   }
@@ -170,7 +171,7 @@ function buildBlocks(lines, ctx, scale) {
         Object.assign(target, { x0: Math.min(target.x0, box.x0), x1: Math.max(target.x1, box.x1), bottom: box.bottom, lastSize: box.size, lastX0: box.x0, lastLine: li });
         target.lineBoxes.push(box);
       } else {
-        const b = { ...box, lines: [runs], lineBoxes: [box], lastSize: box.size, lastX0: box.x0, lastLine: li, table: !!table };
+        const b = { ...box, lines: [runs], lineBoxes: [box], lastSize: box.size, lastX0: box.x0, lastLine: li, table: !!table, tableId: table?.id || 0, ruled: !!table?.ruled };
         blocks.push(b); open.push(b);
       }
     });
@@ -188,6 +189,15 @@ function buildBlocks(lines, ctx, scale) {
     const colors = sampleColors(ctx, scale, b);
     b.color = hex(colors.ink);
     b.fill = lum(colors.bg) > 0.94 ? null : hex(colors.bg);
+    // cor de cada trecho (uma palavra em vermelho no meio do parágrafo, por exemplo)
+    b.lines.forEach((runs, k) => {
+      const lb = b.lineBoxes[k];
+      for (const r of runs) {
+        if (runs.length === 1 && b.lines.length === 1) { r.color = b.color; continue; }
+        const c = sampleColors(ctx, scale, { x0: r.x0, x1: Math.max(r.x0 + 1, r.x1), top: lb.top, bottom: lb.baseline + lb.size * 0.05 });
+        r.color = dist(c.bg, colors.bg) < 60 ? hex(c.ink) : b.color;
+      }
+    });
     b.text = b.lines.map((l) => l.map((r) => r.text).join("")).join("\n");
   }
   return blocks;
@@ -272,7 +282,30 @@ function findFigures(ctx, scale, width, height, blocks) {
   return figures;
 }
 
-async function analyzePage(page, OPS, { imageScale = 2 } = {}) {
+/**
+ * Camada de fundo (para o Word): a página desenhada sem o texto e sem as figuras que viram imagens
+ * próprias, nem as tabelas (que viram tabelas de verdade). Só existe se sobrar algo além do branco:
+ * cor de fundo, faixas, caixas atrás de títulos, linhas.
+ */
+async function backgroundLayer(page, width, height, figures, tables, scale = 2) {
+  const { canvas, ctx } = await renderCanvas(page, scale, { withText: false });
+  const page0 = sampleColors(ctx, scale, { x0: 0, x1: width, top: 0, bottom: height }).bg;
+  ctx.fillStyle = `rgb(${page0.join(",")})`;
+  for (const r of [...figures, ...tables]) ctx.fillRect(r.x0 * scale - 1, r.top * scale - 1, (r.x1 - r.x0) * scale + 2, (r.bottom - r.top) * scale + 2);
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  let ink = 0, n = 0;
+  for (let i = 0; i < data.length; i += 4 * 7) { n++; if (dist([data[i], data[i + 1], data[i + 2]], page0) > 40) ink++; }
+  const white = lum(page0) > 0.96;
+  let blob = null;
+  if (!white || ink / n > 0.0005) {
+    blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
+    if (blob.size > 350_000) blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.85));
+  }
+  canvas.width = canvas.height = 0;
+  return { color: hex(page0), blob };
+}
+
+async function analyzePage(page, OPS, { imageScale = 2, background = false } = {}) {
   const data = await readPage(page, OPS);
   const lines = buildLines(data);
   const { canvas, ctx } = await renderCanvas(page, imageScale);
@@ -295,11 +328,21 @@ async function analyzePage(page, OPS, { imageScale = 2 } = {}) {
     images.push(im);
   }
   canvas.width = canvas.height = 0;
-  return { width: data.width, height: data.height, blocks, images, figuresWithText: figures.filter((f) => f.absorbs.length).length };
+  const result = { width: data.width, height: data.height, blocks, images, figuresWithText: figures.filter((f) => f.absorbs.length).length };
+  if (background) {
+    const tables = new Map();
+    for (const b of blocks) if (b.tableId) {
+      const t = tables.get(b.tableId) || { x0: b.x0, x1: b.x1, top: b.top, bottom: b.bottom };
+      tables.set(b.tableId, { x0: Math.min(t.x0, b.x0), x1: Math.max(t.x1, b.x1), top: Math.min(t.top, b.top), bottom: Math.max(t.bottom, b.bottom) });
+    }
+    const pad = (t) => ({ x0: t.x0 - 4, x1: t.x1 + 4, top: t.top - 4, bottom: t.bottom + 4 });
+    result.background = await backgroundLayer(page, data.width, data.height, figures, [...tables.values()].map(pad));
+  }
+  return result;
 }
 
 /** Analisa todas as páginas. Devolve [{ width, height, blocks, images }]. */
-export async function pdfToLayout(arrayBuffer, { onProgress = () => {} } = {}) {
+export async function pdfToLayout(arrayBuffer, { onProgress = () => {}, background = false } = {}) {
   const pdfjs = await getPdfjs();
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(arrayBuffer.slice(0)), isEvalSupported: false }).promise;
   try {
@@ -307,7 +350,7 @@ export async function pdfToLayout(arrayBuffer, { onProgress = () => {} } = {}) {
     for (let n = 1; n <= pdf.numPages; n++) {
       onProgress(`analisando a página ${n} de ${pdf.numPages}…`);
       const page = await pdf.getPage(n);
-      pages.push(await analyzePage(page, pdfjs.OPS));
+      pages.push(await analyzePage(page, pdfjs.OPS, { background }));
       page.cleanup();
     }
     return pages;
@@ -318,3 +361,48 @@ export async function pdfToLayout(arrayBuffer, { onProgress = () => {} } = {}) {
 
 export const isNumericText = (t) => NUMERIC_RE.test(t.trim()) && /\d/.test(t);
 export { BULLET_RE };
+
+/* Parágrafos ------------------------------------------------------------------------------------- */
+
+/** Fonte "principal" do bloco: a dos caracteres em maioria. */
+export function mainFont(block) {
+  const count = new Map();
+  for (const line of block.lines) for (const r of line) {
+    const key = JSON.stringify([r.family, r.size, r.bold, r.italic]);
+    count.set(key, (count.get(key) || 0) + r.text.length);
+  }
+  const [family, size, bold, italic] = JSON.parse([...count.entries()].sort((a, b) => b[1] - a[1])[0][0]);
+  return { family, size, bold, italic, color: block.color };
+}
+
+export const LIST_START = /^([•◦▪▫●○■□►▸‣⁃–—·*\-]|\(?\d{1,3}[.)]|\(?[a-z][.)])\s/;
+
+/**
+ * Junta as linhas de um bloco em parágrafos (o programa de destino quebra de novo na largura dele).
+ * Começa parágrafo novo em itens de lista e depois de linhas curtas (quebra intencional).
+ * Devolve [{ runs, from, to }], com os índices das linhas originais de cada parágrafo.
+ */
+export function flowParagraphs(block) {
+  const copy = (line) => line.map((r) => ({ ...r }));
+  // código (letra monoespaçada) mantém as quebras de linha originais
+  const mono = block.lines.flat().some((r) => /mono|courier|consol|menlo|inconsolata|code/i.test(r.family));
+  if (block.table || mono || block.lines.length < 2) return block.lines.map((l, i) => ({ runs: copy(l), from: i, to: i }));
+  const width = (i) => block.lineBoxes[i].x1 - block.lineBoxes[i].x0;
+  const full = Math.max(...block.lineBoxes.map((b) => b.x1 - b.x0));
+  const out = [{ runs: copy(block.lines[0]), from: 0, to: 0 }];
+  for (let i = 1; i < block.lines.length; i++) {
+    const line = block.lines[i];
+    const first = line.map((r) => r.text).join("");
+    const prevShort = width(i - 1) < full * 0.7;
+    if (LIST_START.test(first) || prevShort) { out.push({ runs: copy(line), from: i, to: i }); continue; }
+    const cur = out[out.length - 1];
+    const last = cur.runs[cur.runs.length - 1];
+    if (/[A-Za-zÀ-ÿ]-$/.test(last.text) && /^\p{Ll}/u.test(first)) last.text = last.text.slice(0, -1); // hifenização
+    else last.text += " ";
+    cur.runs.push(...copy(line));
+    cur.to = i;
+  }
+  return out;
+}
+
+export const flowLines = (block) => flowParagraphs(block).map((p) => p.runs);

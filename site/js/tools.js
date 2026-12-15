@@ -239,8 +239,39 @@ export const TOOLS = [
   /* Converter de PDF ----------------------------------------------------------------------------- */
   {
     id: "pdf-para-word", cat: "de-pdf", icon: "word", title: "PDF para Word",
-    desc: "Converta PDF em documento Word editável, com títulos, listas e tabelas.",
-    accept: PDF, multiple: true, workspace: "files", action: "Converter para Word", run: convertTo("docx"),
+    desc: "Converta PDF em Word editável, com as mesmas fontes, cores, imagens, tabelas e posições.",
+    accept: PDF, multiple: true, workspace: "files", action: "Converter para Word",
+    options: [
+      { id: "mode", label: "Como montar", type: "radio", default: "layout", choices: [
+        ["layout", "Igual ao PDF: fontes, cores, imagens e tudo no mesmo lugar"],
+        ["texto", "Só o texto, com títulos, listas e tabelas (mais simples de editar)"]] },
+    ],
+    async run(ctx) {
+      if (ctx.opts.mode !== "layout") return convertTo("docx", { ocr: true })(ctx);
+      const results = [];
+      const notes = [];
+      for (const [i, f] of ctx.files.entries()) {
+        const tag = ctx.files.length > 1 ? `(${i + 1}/${ctx.files.length}) ` : "";
+        ctx.progress(`${tag}lendo ${f.file.name}…`);
+        const { pdfToLayout } = await import("./readers/pdflayout.js");
+        const pages = await pdfToLayout(f.buffer, { onProgress: (m) => ctx.progress(tag + m), background: true });
+        const chars = pages.reduce((n, p) => n + p.blocks.reduce((m, b) => m + b.text.length, 0), 0);
+        if (chars < 20 * pages.length) {
+          // PDF escaneado (só imagens): sem texto para posicionar; lê com OCR e monta o texto
+          ctx.progress(`${tag}o PDF parece escaneado: lendo o texto com OCR…`);
+          const item = await readFile(f.file, (m) => ctx.progress(tag + m));
+          await ensureText(item, (m) => ctx.progress(tag + m));
+          results.push(await produce(item, "docx", (m) => ctx.progress(tag + m)));
+          notes.push(`${f.file.name}: escaneado, lido com OCR`);
+          continue;
+        }
+        ctx.progress(`${tag}montando o documento…`);
+        const { layoutToDocx } = await import("./writers/layoutdoc.js");
+        results.push({ blob: await layoutToDocx(pages, { title: baseName(f.file.name) }), filename: `${baseName(f.file.name)}.docx` });
+      }
+      const out = await bundle(results, "convertidos-docx.zip");
+      return notes.length ? { ...out, info: notes.join(" · ") } : out;
+    },
   },
   {
     id: "pdf-para-excel", cat: "de-pdf", icon: "sheet", title: "PDF para Excel",

@@ -4,7 +4,7 @@
 // por cima da planilha, no mesmo lugar.
 
 import { getJSZip } from "../loader.js";
-import { isNumericText } from "../readers/pdflayout.js";
+import { flowLines, isNumericText, mainFont } from "../readers/pdflayout.js";
 import { asNumber } from "./sheet.js";
 
 const MAX_COLS = 26;          // acima disso, a página vai para uma aba nova
@@ -89,41 +89,6 @@ function styleBook() {
     xml: () => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="${fonts.length}">${fonts.join("")}</fonts><fills count="${fills.length}">${fills.join("")}</fills><borders count="${borders.length}">${borders.join("")}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
   };
-}
-
-/** Fonte "principal" do bloco: a dos caracteres em maioria. */
-function mainFont(block) {
-  const count = new Map();
-  for (const line of block.lines) for (const r of line) {
-    const key = JSON.stringify([r.family, r.size, r.bold, r.italic]);
-    count.set(key, (count.get(key) || 0) + r.text.length);
-  }
-  const [family, size, bold, italic] = JSON.parse([...count.entries()].sort((a, b) => b[1] - a[1])[0][0]);
-  return { family, size, bold, italic, color: block.color };
-}
-
-/**
- * Junta as linhas de um parágrafo numa só (o Excel quebra de novo na largura da célula).
- * Mantém a quebra antes de itens de lista e depois de linhas curtas (quebra intencional).
- */
-const LIST_START = /^([•◦▪▫●○■□►▸‣⁃–—·*\-\uf0b7\uf0a7]|\(?\d{1,3}[.)]|\(?[a-z][.)])\s/;
-function flowLines(block) {
-  if (block.table || block.lines.length < 2) return block.lines;
-  const width = (i) => block.lineBoxes[i].x1 - block.lineBoxes[i].x0;
-  const full = Math.max(...block.lineBoxes.map((b) => b.x1 - b.x0));
-  const out = [block.lines[0].map((r) => ({ ...r }))];
-  for (let i = 1; i < block.lines.length; i++) {
-    const line = block.lines[i];
-    const first = line.map((r) => r.text).join("");
-    const prevShort = width(i - 1) < full * 0.7;
-    if (LIST_START.test(first) || prevShort) { out.push(line.map((r) => ({ ...r }))); continue; }
-    const cur = out[out.length - 1];
-    const last = cur[cur.length - 1];
-    if (/[A-Za-zÀ-ÿ]-$/.test(last.text) && /^\p{Ll}/u.test(first)) last.text = last.text.slice(0, -1); // hifenização
-    else last.text += " ";
-    cur.push(...line.map((r) => ({ ...r })));
-  }
-  return out;
 }
 
 /* Uma aba ------------------------------------------------------------------------------------------ */
@@ -221,9 +186,9 @@ function buildSheet(pages, styles, imageStart) {
       xml = `<c r="${ref}" s="${s}"><v>${asNumber(text)}</v></c>`;
     } else {
       const runs = flow.flatMap((l, i) => (i ? [{ ...l[0], text: "\n" }, ...l] : l));
-      const mixed = runs.some((x) => x.bold !== font.bold || x.italic !== font.italic || x.size !== font.size || x.family !== font.family);
+      const mixed = runs.some((x) => x.bold !== font.bold || x.italic !== font.italic || x.size !== font.size || x.family !== font.family || (x.color && x.color !== block.color));
       const body = mixed
-        ? runs.map((x) => `<r>${styles.rPr({ ...x, color: block.color })}<t xml:space="preserve">${esc(x.text)}</t></r>`).join("")
+        ? runs.map((x) => `<r>${styles.rPr({ ...x, color: x.color || block.color })}<t xml:space="preserve">${esc(x.text)}</t></r>`).join("")
         : `<t xml:space="preserve">${esc(text)}</t>`;
       xml = `<c r="${ref}" s="${s}" t="inlineStr"><is>${body}</is></c>`;
     }

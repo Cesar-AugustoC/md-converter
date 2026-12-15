@@ -15,7 +15,7 @@ Não precisa instalar nada. A conversão acontece no seu navegador, e os arquivo
 | Organizar PDF | Juntar PDF, Dividir PDF (página a página, por intervalos ou a cada N páginas), Remover páginas, Extrair páginas, Organizar PDF (arrastar, girar e apagar páginas, misturando vários PDFs) |
 | Otimizar | Comprimir PDF (leve, recomendada, máxima), OCR de PDF escaneado e fotos |
 | Converter para PDF | Word, PowerPoint, Excel, JPG/imagens, HTML e Markdown para PDF |
-| Converter de PDF | PDF para Word, Excel (a página inteira, no layout original), JPG/PNG e texto |
+| Converter de PDF | PDF para Word e Excel (a página inteira, no layout original), JPG/PNG e texto |
 | Editar PDF | Girar, Numerar páginas, Marca d'água |
 | Markdown e texto | Qualquer arquivo para Markdown, Markdown para Word/HTML/PDF, Conversor universal (qualquer formato, com prévia e edição) |
 | Imagens | Converter (JPG/PNG/WebP), Comprimir, Redimensionar |
@@ -31,6 +31,18 @@ Em vez de procurar só tabelas, o conversor entende a página como blocos posici
 - tabelas de verdade (com números ou linhas de grade) viram uma célula por item, com números de verdade e bordas;
 - imagens, gráficos e diagramas desenhados viram imagens na mesma posição, sem cobrir o texto;
 - páginas com a mesma estrutura de colunas ficam na mesma aba.
+
+### PDF para Word "fiel"
+
+Usa a mesma leitura de layout, mas monta um documento que continua editável:
+
+- cada página do PDF vira uma página do Word, do mesmo tamanho, e cada parágrafo começa na mesma altura e no mesmo recuo;
+- o texto continua corrido (dá para editar e ele se reacomoda), com **a mesma fonte, tamanho, negrito, itálico, cor e espaço entre linhas**; código mantém as quebras de linha;
+- colunas e textos lado a lado ficam numa tabela sem bordas; tabelas de verdade viram tabelas do Word (com bordas só se o PDF tiver);
+- fotos, gráficos e diagramas viram imagens no mesmo lugar; o que é só desenho (fundo do slide, faixas, caixas atrás de títulos) vira um fundo atrás do texto;
+- títulos usam os estilos "Título 1/2/3", então aparecem no painel de navegação do Word;
+- rodapés e números de página ficam em quadros na posição exata;
+- PDFs escaneados (sem texto) são lidos com OCR.
 
 ### O que o conversor universal converte
 
@@ -156,6 +168,7 @@ site/                   # versão online (HTML + JavaScript, publicada no GitHub
 ├── js/tools.js         # catálogo das ferramentas (opções e o que cada uma faz)
 ├── js/readers/pdflayout.js  # análise de layout do PDF (blocos, fontes, cores, figuras)
 ├── js/writers/layoutsheet.js # layout -> Excel com células mescladas, estilos e imagens
+├── js/writers/layoutdoc.js  # layout -> Word com posições, estilos, tabelas, imagens e fundo
 ├── js/pdftools.js      # edição de PDF com pdf-lib: juntar, dividir, girar, comprimir, numerar, marca d'água
 ├── js/converter.js     # conversor universal
 ├── js/formats.js       # que entrada vira que saída
